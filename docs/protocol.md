@@ -131,10 +131,10 @@ Members record their own workspace IDs, independently of the runner's workspace.
 | `launch/<launch id>/clean-shell.json`, `shell-ready` | POSIX shell bootstrap capsule (including original home selectors) and readiness marker | deleted with the exact launch directory when the launch ends |
 | `launch/<launch id>/runner-launch.json`, `<turn id>.process.json` | Immutable launch description and process birth identity | deleted with the exact launch directory when the launch ends |
 | `launch/<launch id>/pane-launch.json`, `pane-started` | Windows native harness executable, exact argv and only the launch's own environment variables (no copied parent environment); owner-only and never logged; harness startup marker | deleted with the exact launch directory when the launch ends |
-| `runner/<team id>.json` | Recorded workspace/pane and verified runner process; original POSIX home selectors and optional bridge ownership | retained across runner takeover; removed by stop-team |
+| `runner/<team id>.json` | Recorded workspace/pane and verified runner process; original POSIX home selectors and optional bridge ownership, with the installed executable a bridge stands in for | retained across runner takeover; removed by stop-team |
 | `sessions/<member id>/<session hash>.json` | Private initialized-session metadata; Codex rollout remains authoritative for cwd | retained for session resume until the member is removed; its sessions directory is then deleted |
 | `login-path.json` | Login-shell PATH capture, shell, timestamp and issue | refreshed after one hour, and on every start-herdr/start-team |
-| `lugarn-runner-<random>/lugarn-comms[.exe]` | Native bridge plus `owner.sha256` (the state-directory hash), only when the broker executable path needs one | removed by stop-team; owned, unrecorded leftovers older than 60 seconds swept at runner start/takeover and stop-team; state directory preferred when plain, otherwise OS temp directory |
+| `lugarn-runner-<random>/lugarn-comms[.exe]` | Native bridge plus `owner.sha256` (the state-directory hash), only when the broker executable path needs one; after an upgrade, briefly `lugarn-comms.new-<16 hex>[.exe]`, and on Windows `lugarn-comms.old-<16 hex>.exe` while it still runs | removed by stop-team; owned, unrecorded leftovers older than 60 seconds swept at runner start/takeover and stop-team; state directory preferred when plain, otherwise OS temp directory |
 
 Per-launch reconciliation lists `launch/` before reading the store, recognizes only the exact
 ULID directory and documented suffixes, and uses `lstat`. Removing a directory never
@@ -154,6 +154,34 @@ errors. Exact entry links are unlinked without following their targets, as above
 Bridge sweeps leave unmarked directories, other homes' markers and every bridge still
 recorded in a runner placement alone. A Windows executable still in use is retried by
 a later sweep.
+
+**Upgrades and the bridge.** The app's Upgrade replaces the installed broker in place and
+restarts nothing: `mv -f` on POSIX, and on Windows the running file is renamed to
+`lugarn-comms.old-<guid>.exe` and the new one moved in. A runner on a plain path keeps
+running the old file, but everything it execs afterwards is the new binary: members' MCP
+servers (`lugarn-comms mcp --member …`), the POSIX pane bootstrap (`pane-shell`) and
+Windows' `pane-launch`. A runner that runs from a bridge behaves the same way (decision 97):
+
+- The broker that starts it records the installed executable in its placement (`Install`).
+  It's never typed into a shell or put in the runner's environment.
+- Before each member launch and each headless turn, the runner checks that its bridge's
+  binary is still the installed file: the same file (a hard link that survived), or a copy
+  with identical bytes.
+- If it isn't, the runner links (else copies) the installed file to
+  `lugarn-comms.new-<16 hex>` in the bridge directory and renames that over the bridge's
+  binary. The bridge keeps its path, so every path already handed out, in launch files and
+  argv, now reaches the new binary. A running image keeps its old file.
+- On Windows a running image can't be replaced, so the bridge's binary is first renamed
+  aside to `lugarn-comms.old-<16 hex>.exe`. Asides are removed once nothing runs them, at
+  the next refresh or with the bridge. Removing a bridge accepts these two names besides
+  the binary and `owner.sha256`; any other entry still stops it.
+- A missing or unreadable install (the moment between a Windows upgrade's two renames, for
+  one) keeps the old bridge, and the launch goes ahead on it.
+- Refreshes in one runner are serialized, since members launch concurrently.
+
+The runner process itself, and what's already running (an open pane's MCP server, a turn in
+progress), stay on the old binary until they're restarted. `runner.version` tells the app a
+team still runs an older broker ([Teams and runs](#teams-and-runs), decision 98).
 
 The directory and `launch/` are `0700` on POSIX; files are `0600`. On Windows each gets a
 protected DACL (inheritance off) with one entry: full control for the current user.
@@ -2625,3 +2653,35 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     `member-model`. Store migration 4 adds `members.model`. No new error codes, enums or
     request kinds. Decisions 93 and 94 change no wire shape: the brief-only turn is an
     ordinary `turn.started`/`turn.finished` pair with no consumed messages, as for Codex.
+
+**Upgrades, runner versions, hc names and Codex approvals (v0.1.5)**
+
+97. **A bridged runner execs the installed broker after an upgrade.** When the install path
+    isn't plain (a space, common in Windows user profiles), the runner runs from a hard link
+    or copy in a `lugarn-runner-*` bridge. After an Upgrade the bridge still held the old
+    file, so the old runner kept handing out old MCP servers. Those refuse the store the new
+    binary has migrated (`unsupported_version`, "store is newer than this binary"), so every
+    comms tool failed until the team restarted. A plain path never had the problem: Flare's
+    emulator round 53 saw new MCP servers there. Now the runner refreshes its bridge in
+    place before each member launch and headless turn, from the install path the starting
+    broker recorded in its placement ([Upgrades and the bridge](#state-on-the-host)).
+    - **The placement, not the environment, carries the install path.** The placement
+      already records the bridge, is private (0600) and is rewritten at every start. A
+      Herdr 0.9 runner pane that gets reused keeps the environment of the start that made
+      it.
+    - **The bridge keeps its path; members don't get the install path instead.** A path
+      that isn't plain is what the bridge exists to keep out of a typed shell line (Herdr
+      0.9's pane bootstrap), and launch files and argv that are already handed out name the
+      bridge.
+    - **A copy is compared byte for byte.** A hard link is the same file (`os.SameFile`).
+      A copy's size and mtime can't prove it's the same build, and it's only made where
+      the file system refuses a link, so reading both files is rare.
+    - **On Windows the running image is renamed aside, then the new file renamed in.** A
+      running image can't be replaced. Between the two renames there's no bridge binary
+      for a moment, and anything starting from the bridge then fails to start; a refresh
+      happens only after an upgrade, and the runner's own launches wait for it.
+
+    Rejected: having the first app op after an upgrade refresh every recorded bridge. It
+    runs in another process from the runner's launches, and the runner must check before
+    each launch anyway. **Open:** hc runs argv directly, so an hc runner needs no bridge at
+    all; v0.1.5 keeps the bridge on both backends, as v0.1.3 made it.

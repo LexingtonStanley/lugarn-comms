@@ -62,6 +62,7 @@ type Integration struct {
 	panes        *paneAdapter
 	windowsPanes bool
 	hcPanes      *hcPaneAdapter
+	bridge       bridgeRefresh
 }
 
 // NewIntegration constructs adapters without launching any process or server.
@@ -86,7 +87,7 @@ func NewIntegration(b *Broker, opts IntegrationOptions) (*Integration, error) {
 		opts.StartServer = herdr.StartServer
 	}
 	integration := &Integration{b: b, opts: opts, windowsPanes: runtime.GOOS == "windows"}
-	integration.adapter = &harnessAdapter{binary: opts.Binary, state: b.opts.StateDir, home: opts.HomeDir, probe: b.opts.Probe, models: opts.Models, extra: opts.ExtraEnv}
+	integration.adapter = &harnessAdapter{binary: opts.Binary, state: b.opts.StateDir, home: opts.HomeDir, probe: b.opts.Probe, models: opts.Models, extra: opts.ExtraEnv, refresh: integration.refreshBridge}
 	integration.panes = &paneAdapter{clients: opts.Herdr, observed: map[string]model.Activity{}, submitted: map[string]bool{}, checked: map[string]int64{}}
 	integration.hcPanes = &hcPaneAdapter{i: integration, views: map[string]*hc.View{}, submitted: map[string]bool{}}
 	integration.panes.hc = integration.hcPanes
@@ -122,6 +123,7 @@ func (i *Integration) Runner(team string, opts RunnerOptions) *Runner {
 		if e != nil {
 			return e
 		}
+		i.adoptBridge(placement)
 		if placement.Pane == "" {
 			return nil
 		}
@@ -141,11 +143,17 @@ type harnessAdapter struct {
 	probe               hostprobe.Probe
 	models              map[model.Harness]string
 	extra               map[string]string
+	// refresh runs before anything can exec binary: every launch's files, pane
+	// argv and headless turn. It updates a runner's bridge after an upgrade.
+	refresh func()
 }
 type fixedHarnessBinary string
 
 func (b fixedHarnessBinary) Binary(model.Harness) (string, error) { return string(b), nil }
 func (a *harnessAdapter) launch(ctx context.Context, d TurnLaunch) (harness.Launch, error) {
+	if a.refresh != nil {
+		a.refresh()
+	}
 	l := harness.Launch{Pane: d.Mode == model.ModePane, PointerHome: a.home, Harness: d.Harness, Profile: d.Profile, WorkDir: d.Workdir, StateDir: d.StateDir, LaunchID: d.LaunchID, MemberID: d.MemberID, Binary: a.binary, Model: a.models[d.Harness], ExtraEnv: map[string]string{"LUGARN_COMMS_HOME": a.state}}
 	if d.Model != "" {
 		l.Model = d.Model // the spec's members[].model wins over host configuration

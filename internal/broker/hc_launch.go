@@ -58,7 +58,7 @@ func (i *Integration) launchHC(ctx context.Context, t store.Team) error {
 	if e != nil {
 		return e
 	}
-	binary, dir, e := i.runnerBridge()
+	binary, dir, install, e := i.runnerBridge()
 	if e != nil {
 		return e
 	}
@@ -87,7 +87,7 @@ func (i *Integration) launchHC(ctx context.Context, t store.Team) error {
 		_ = i.hcClose(context.WithoutCancel(ctx), c, record)
 		return e
 	}
-	if e = i.savePlacement(t.ID, runnerPlacement{Workspace: space, Pane: terminal.Address, BridgeDir: dir, Binary: binary}); e != nil {
+	if e = i.savePlacement(t.ID, runnerPlacement{Workspace: space, Pane: terminal.Address, BridgeDir: dir, Binary: binary, Install: install}); e != nil {
 		return e
 	}
 	waiting, cancel := context.WithTimeout(ctx, 15*time.Second)
