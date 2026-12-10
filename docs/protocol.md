@@ -1244,7 +1244,12 @@ What the C2c drivers pass. **Verified headless only**, on lexbox on 2026-10-26, 
 against Codex 0.174.0's `--help` for the top level, `exec`, `exec resume` and `resume`, and
 with `--strict-config` dry runs: every flag parses, every `-c` key is known, and the turn
 records the chosen sandbox and model. A real Codex model turn on 0.174 is still to be run
-(decision 92).
+(decision 92). Rechecked for v0.1.5 on lexbox on 2026-12-10 with 0.174.0 dry runs of
+headless `exec` and `exec resume` under each profile: with the approval pin below, the
+turn records `approval_policy: never` under `read-only` and `workspace-write`, as 0.164
+did; without it, `on-request`. A misspelt key (`approval_polcy`) and a bad value (`nevr`)
+are both refused by `--strict-config`, so the key and value are ones 0.174 knows. Still not
+run: a real model turn with the pin (decision 101).
 
 `<comms tools>` is all six tools:
 `mcp__lugarn__send,mcp__lugarn__reply,mcp__lugarn__inbox,mcp__lugarn__team,mcp__lugarn__spawn,mcp__lugarn__stop`.
@@ -1257,6 +1262,7 @@ records the chosen sandbox and model. A real Codex model turn on 0.174 is still 
 | `read-only`         | `--permission-mode plan`                                                                        | `-s read-only`                                                                                 | config `"permission": {"edit": "deny", "bash": "deny"}`                                           |
 | `workspace`         | `--permission-mode acceptEdits`, and `Edit,Write,Bash` added to the same `--allowedTools=` list | `-s workspace-write`                                                                           | config `{"edit": "allow", "bash": "allow", "external_directory": "deny"}`, plus `--auto`          |
 | `bypass`            | `--permission-mode bypassPermissions`                                                           | `--dangerously-bypass-approvals-and-sandbox`                                                   | config `{"edit": "allow", "bash": "allow", "external_directory": "allow"}`, plus `--auto`         |
+| Headless approvals  | nothing extra                                                                                   | `-c approval_policy="never"` under `read-only` and `workspace`, ahead of `exec`; panes keep Codex's default (decision 101) | nothing extra                                                                                     |
 | First headless turn | `claude -p --session-id <uuid>`                                                                 | `codex exec --json`                                                                            | `opencode run --format json`                                                                      |
 | Later turns         | `claude -p --resume <uuid>`                                                                     | `codex exec --json resume <id>`                                                                | `opencode run --format json --session <id>`                                                       |
 | Pane                | `claude --resume <uuid>`, or `--session-id <uuid>` for a new session                            | `codex --no-daemon -c check_for_update_on_startup=false resume <id>`                           | `opencode --session <id>`                                                                         |
@@ -2769,3 +2775,15 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     member's program killed under `keep` left a shell holding its name, and the next start
     exited the runner with code 26. The member is still `stopped` with `launch_failed` and
     the `name_taken` error, as before; the rest of the team runs.
+101. **Headless Codex never asks for approval.** Nobody can answer an approval prompt in a
+    headless turn. Codex 0.164 ran `exec` under the `never` policy, and the protocol was
+    verified on that; 0.174 records `on-request` under `read-only` and `workspace-write`
+    (decision 92's open point). So headless turns under those profiles carry
+    `-c approval_policy="never"`: an action the sandbox doesn't allow fails and the model
+    is told, rather than the turn waiting on a question until it times out. The comms tools
+    keep their per-tool `approve`. Panes are left on Codex's default, because a person is
+    there to answer, and `bypass` already turns approvals off. Verified with 0.174.0
+    `--strict-config` dry runs, which take the key and value and refuse misspellings of
+    either. **Open:** a real 0.174 model turn with the pin, to see a shell command under
+    `read-only` refused rather than left waiting; Lex's Codex usage was exhausted for this
+    change.

@@ -79,6 +79,9 @@ func TestArgs(t *testing.T) {
 							want = append(want, "-c", "mcp_servers.lugarn.tools."+name+`.approval_mode="approve"`)
 						}
 						if mode == model.ModeHeadless {
+							if p != model.ProfileBypass {
+								want = append(want, "-c", `approval_policy="never"`)
+							}
 							want = append(want, "exec", "--json")
 							if l.Resume {
 								want = append(want, "resume", l.SessionID)
