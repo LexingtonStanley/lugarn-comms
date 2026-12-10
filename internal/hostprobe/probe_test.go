@@ -229,9 +229,11 @@ func TestSupportedRanges(t *testing.T) {
 		version string
 		want    bool
 	}{
-		{model.HarnessClaude, "2.1.0", true}, {model.HarnessClaude, "2.2.0", false}, {model.HarnessClaude, "2.0.99", false},
+		{model.HarnessClaude, "2.1.0", true}, {model.HarnessClaude, "2.2.0", true}, {model.HarnessClaude, "2.0.99", false},
+		{model.HarnessClaude, "2.41.3", true}, {model.HarnessClaude, "3.0.0", false}, {model.HarnessClaude, "1.9.0", false},
 		{model.HarnessClaude, "v2.1.310", true},
-		{model.HarnessCodex, "0.162.9", false}, {model.HarnessCodex, "0.163.0", true}, {model.HarnessCodex, "0.164.99", true}, {model.HarnessCodex, "0.165.0", false},
+		{model.HarnessCodex, "0.162.9", false}, {model.HarnessCodex, "0.163.0", true}, {model.HarnessCodex, "0.164.99", true}, {model.HarnessCodex, "0.165.0", true},
+		{model.HarnessCodex, "codex-cli 0.174.0", true}, {model.HarnessCodex, "0.999.0", true}, {model.HarnessCodex, "1.0.0", false}, {model.HarnessCodex, "0.174.0-alpha.2", false},
 		{model.HarnessOpenCode, "1.0.0", true}, {model.HarnessOpenCode, "2.99.0", true}, {model.HarnessOpenCode, "3.0.0", false},
 		{model.HarnessClaude, "2.1.0-beta.1", false}, {model.HarnessClaude, "not a version", false},
 		{model.HarnessPi, "development-build", true},

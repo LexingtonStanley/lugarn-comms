@@ -71,12 +71,15 @@ type version struct {
 
 var versionRE = regexp.MustCompile(`(?:^|[^0-9A-Za-z]|v)([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?`)
 
-// Initial driver compatibility only; C2 will tighten this table after testing.
+// Floors, not ceilings (decision 92). A minor release newer than the one the
+// flags were checked against is allowed: the broker checks each Claude and Codex
+// release's flags before a tag, and a launch that a changed flag breaks fails
+// with the harness's own error rather than silently. A new major is refused.
 var supported = map[model.Harness]func(version) bool{
-	// Claude Code's verified flags are from the 2.1 line.
-	model.HarnessClaude: func(v version) bool { return v.major == 2 && v.minor == 1 },
-	// Codex's verified exec interface spans 0.163 and 0.164.
-	model.HarnessCodex: func(v version) bool { return v.major == 0 && v.minor >= 163 && v.minor <= 164 },
+	// Claude Code's flags were checked from 2.1.310 to 2.1.341.
+	model.HarnessClaude: func(v version) bool { return v.major == 2 && v.minor >= 1 },
+	// Codex's flags and config keys were checked on 0.163, 0.164 and 0.174.
+	model.HarnessCodex: func(v version) bool { return v.major == 0 && v.minor >= 163 },
 	// Both OpenCode major versions are explicitly allowed by protocol v1.
 	model.HarnessOpenCode: func(v version) bool { return v.major == 1 || v.major == 2 },
 	// pi remains CLI-only; its version does not restrict availability.
