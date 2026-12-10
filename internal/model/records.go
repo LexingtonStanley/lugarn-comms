@@ -44,6 +44,7 @@ type Member struct {
 	ID            string          `json:"id"`
 	HerdrName     *string         `json:"herdr_name,omitempty"`
 	External      *ExternalMember `json:"external,omitempty"`
+	Model         *string         `json:"model,omitempty"`
 	Team          string          `json:"team"`
 	Name          string          `json:"name"`
 	Kind          MemberKind      `json:"kind"`

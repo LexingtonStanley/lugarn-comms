@@ -106,7 +106,7 @@ func checkRecordFields(t *testing.T, typ reflect.Type, def schemaNode) {
 			switch ref {
 			case "Timestamp":
 				wantName = "Time"
-			case "OpaqueId", "Ulid", "TeamName", "MemberName", "AgentName", "SessionId", "Path", "Text", "DisplayName", "HerdrAgentName", "HerdrID":
+			case "OpaqueId", "Ulid", "TeamName", "MemberName", "AgentName", "SessionId", "Path", "Text", "DisplayName", "HerdrAgentName", "HerdrID", "ModelSelector":
 				wantName = "string"
 			}
 			if ft.Name() != wantName {

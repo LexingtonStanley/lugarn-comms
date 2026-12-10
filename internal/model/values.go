@@ -23,6 +23,7 @@ var (
 	memberNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	sealPattern       = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{8}$`)
 	hostIDPattern     = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	modelPattern      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,127}$`)
 )
 
 // NewULID generates a ULID using the current millisecond and 80 random bits.
@@ -69,6 +70,11 @@ func ValidateMemberName(s string) error {
 func ValidateAgentName(s string) error {
 	return validate(memberNamePattern.MatchString(s) && s != "human" && s != "all", "agent name")
 }
+
+// ValidateModel checks common.v1's ModelSelector pattern: a harness's model
+// name or alias, such as sonnet, gpt-5.5, opus[1m] or minimax-coding-plan/MiniMax-M4.
+// It reaches argv and per-launch config, never a shell.
+func ValidateModel(s string) error { return validate(modelPattern.MatchString(s), "model") }
 
 // NewSeal returns eight Crockford base32 characters from 40 random bits.
 func NewSeal() (string, error) {

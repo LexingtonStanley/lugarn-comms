@@ -40,7 +40,7 @@ func (b *Broker) spec(tx *store.Tx, t *store.Team) (model.TeamSpec, error) {
 		if e != nil && !missing(e) {
 			return out, e
 		}
-		out.Members = append(out.Members, model.MemberSpec{ID: m.ID, Name: m.Name, Role: *m.Role, Harness: *m.Harness, Folder: *m.Folder, Worktree: ptr(s.Worktree), Profile: *m.Profile, Mode: *m.Mode, Brief: *s.Brief, Task: s.Task, Spawn: spawnSpec(spawn)})
+		out.Members = append(out.Members, model.MemberSpec{ID: m.ID, Name: m.Name, Role: *m.Role, Harness: *m.Harness, Model: m.Model, Folder: *m.Folder, Worktree: ptr(s.Worktree), Profile: *m.Profile, Mode: *m.Mode, Brief: *s.Brief, Task: s.Task, Spawn: spawnSpec(spawn)})
 	}
 	out.Grid, e = b.grid(tx, t.ID)
 	return out, e
@@ -202,7 +202,7 @@ func (b *Broker) applyTeam(ctx context.Context, r wire.ApplyTeamRequest, adopt f
 		for i, m := range s.Members {
 			pos := int64(i)
 			if newIDs[m.ID] {
-				if e = tx.InsertMember(store.MemberParams{ID: m.ID, TeamID: s.ID, Name: m.Name, Kind: model.MemberKindAgent, Role: &m.Role, Origin: model.MemberOriginSpec, Position: &pos, Harness: &m.Harness, Profile: &m.Profile, Mode: &m.Mode, Folder: &m.Folder, Worktree: *m.Worktree, Brief: &m.Brief, Task: m.Task, State: model.MemberStateStopped, CreatedAt: &now, UpdatedAt: &now}); e != nil {
+				if e = tx.InsertMember(store.MemberParams{ID: m.ID, TeamID: s.ID, Name: m.Name, Kind: model.MemberKindAgent, Role: &m.Role, Origin: model.MemberOriginSpec, Position: &pos, Harness: &m.Harness, Profile: &m.Profile, Mode: &m.Mode, Folder: &m.Folder, Worktree: *m.Worktree, Brief: &m.Brief, Task: m.Task, Model: m.Model, State: model.MemberStateStopped, CreatedAt: &now, UpdatedAt: &now}); e != nil {
 					return e
 				}
 				if e = tx.InsertLease(m.ID, model.Lease{Driver: model.DriverNone}, now); e != nil {
@@ -210,7 +210,7 @@ func (b *Broker) applyTeam(ctx context.Context, r wire.ApplyTeamRequest, adopt f
 				}
 				added = append(added, m.ID)
 			} else {
-				if e = tx.UpdateMember(m.ID, store.MemberPatch{Name: &m.Name, Role: ptr(&m.Role), Position: ptr(&pos), Harness: ptr(&m.Harness), Profile: ptr(&m.Profile), Mode: ptr(&m.Mode), Folder: ptr(&m.Folder), Worktree: m.Worktree, Brief: ptr(&m.Brief), Task: &m.Task}, now); e != nil {
+				if e = tx.UpdateMember(m.ID, store.MemberPatch{Name: &m.Name, Role: ptr(&m.Role), Position: ptr(&pos), Harness: ptr(&m.Harness), Profile: ptr(&m.Profile), Mode: ptr(&m.Mode), Folder: ptr(&m.Folder), Worktree: m.Worktree, Brief: ptr(&m.Brief), Task: &m.Task, Model: &m.Model}, now); e != nil {
 					return e
 				}
 			}

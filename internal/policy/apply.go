@@ -55,10 +55,10 @@ type ApplyPlan struct {
 type MemberChange struct {
 	ID   string
 	Name string
-	// Fields are the changed member fields: name, role, harness, folder,
-	// worktree, profile, mode, brief, task, spawn.
+	// Fields are the changed member fields: name, role, harness, model,
+	// folder, worktree, profile, mode, brief, task, spawn.
 	Fields []string
-	// NextLaunch is true when profile or mode changed on a member that isn't
+	// NextLaunch is true when profile, mode or model changed on a member that isn't
 	// stopped: the new value applies from its next launch (warning next_launch).
 	NextLaunch bool
 }
@@ -154,12 +154,12 @@ func PlanApply(in ApplyInput, host Host) (ApplyPlan, *model.Error) {
 			if was.Mode != m.Mode {
 				moved = append(moved, fmt.Sprintf("mode from %s to %s", was.Mode, m.Mode))
 			}
+			if !reflect.DeepEqual(was.Model, m.Model) {
+				moved = append(moved, fmt.Sprintf("model from %s to %s", modelName(was.Model), modelName(m.Model)))
+			}
 			if len(moved) > 0 {
 				change.NextLaunch = true
-				msg := fmt.Sprintf("%s is %s: its %s", m.Name, rec.State, moved[0])
-				if len(moved) == 2 {
-					msg += " and its " + moved[1]
-				}
+				msg := fmt.Sprintf("%s is %s: its %s", m.Name, rec.State, strings.Join(moved, " and its "))
 				id := m.ID
 				plan.Warnings = append(plan.Warnings, wire.Warning{Code: model.WarningCodeNextLaunch, Member: &id,
 					Message: msg + " apply from its next launch"})
@@ -226,6 +226,9 @@ func memberDiff(a, b model.MemberSpec) []string {
 	if a.Harness != b.Harness {
 		out = append(out, "harness")
 	}
+	if !reflect.DeepEqual(a.Model, b.Model) {
+		out = append(out, "model")
+	}
 	if a.Folder != b.Folder {
 		out = append(out, "folder")
 	}
@@ -274,4 +277,12 @@ func orderWarnings(spec model.TeamSpec, ws []wire.Warning) []wire.Warning {
 		}
 	}
 	return out
+}
+
+// modelName names a member's model in a next_launch warning.
+func modelName(m *string) string {
+	if m == nil {
+		return "the harness default"
+	}
+	return *m
 }

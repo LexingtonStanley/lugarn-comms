@@ -65,6 +65,10 @@
         "name": { "$ref": "common.v1.schema.json#/$defs/AgentName" },
         "role": { "$ref": "common.v1.schema.json#/$defs/Role" },
         "harness": { "$ref": "common.v1.schema.json#/$defs/Harness" },
+        "model": {
+          "description": "The model the harness runs, passed at launch: Claude's, Codex's and pi's --model, OpenCode's model (its per-launch config on 2.x panes). Absent: the harness's own default. Applies from the member's next launch. Brokers before v0.1.4 refuse it; send it only with hello's member-model capability.",
+          "$ref": "common.v1.schema.json#/$defs/ModelSelector"
+        },
         "folder": { "$ref": "common.v1.schema.json#/$defs/Path" },
         "worktree": {
           "description": "Run in a new git worktree of `folder` rather than in `folder` itself.",

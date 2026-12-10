@@ -158,6 +158,15 @@ func TestModelSelectors(t *testing.T) {
 			t.Fatal("accepted unsafe model")
 		}
 	}
+	// Every spec ModelSelector is a valid launch model, kept as one argv element.
+	for _, m := range []string{"opus[1m]", "claude-opus@20250514", "minimax-coding-plan/MiniMax-M4", "sonnet:high", "a+b"} {
+		l := testLaunch(t, model.HarnessClaude)
+		l.Model = m
+		a, err := Args(l, model.ModePane)
+		if err != nil || a[0] != "--model" || a[1] != m {
+			t.Fatal(m, a, err)
+		}
+	}
 }
 
 func TestOpenCodeModelFlagByVersionAndMode(t *testing.T) {

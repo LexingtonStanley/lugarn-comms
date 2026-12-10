@@ -130,6 +130,15 @@ func TestValidateSpecValueRules(t *testing.T) {
 		{"brief at 65536", func(s *model.TeamSpec) { s.Members[0].Brief = strings.Repeat("ü", 65536) }, nil},
 		{"brief invalid utf-8", func(s *model.TeamSpec) { s.Members[0].Brief = "\xff" }, []string{"/members/0/brief"}},
 		{"null task", func(s *model.TeamSpec) { s.Members[0].Task = nil }, nil},
+		{"model", func(s *model.TeamSpec) {
+			s.Members[0].Model = ptr("opus[1m]")
+			s.Members[1].Model = ptr("minimax-coding-plan/MiniMax-M4")
+		}, nil},
+		{"bad models", func(s *model.TeamSpec) {
+			s.Members[0].Model = ptr("--dangerously-skip-permissions")
+			s.Members[1].Model = ptr("")
+		},
+			[]string{"/members/0/model", "/members/1/model"}},
 		{"spawn values", func(s *model.TeamSpec) {
 			s.Members[0].Spawn = &model.SpawnSettings{Enabled: true, RunningAtOnce: ptr(0), PerRun: ptr(25),
 				Harnesses: &[]model.Harness{model.HarnessCodex, "gpt", model.HarnessCodex},
