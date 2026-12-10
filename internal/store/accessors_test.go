@@ -116,8 +116,17 @@ func TestTeamAndMemberAccessors(t *testing.T) {
 			t.Fatalf("run = %d, %v", run, err)
 		}
 		pid := int64(42)
-		if err := tx.Heartbeat("team", model.Runner{State: model.RunnerStateUp, PID: &pid, StartedAt: ptr(testTime()), HeartbeatAt: ptr(testTime())}, testTime()); err != nil {
+		if err := tx.Heartbeat("team", model.Runner{State: model.RunnerStateUp, PID: &pid, StartedAt: ptr(testTime()), HeartbeatAt: ptr(testTime()), Version: ptr("v0.1.5")}, testTime()); err != nil {
 			return err
+		}
+		if team, err := tx.GetTeam("team"); err != nil || team.Runner.Version == nil || *team.Runner.Version != "v0.1.5" {
+			t.Fatalf("runner version after heartbeat: %v", err)
+		}
+		if err := tx.UpdateTeam("team", TeamPatch{RunnerVersion: ptr((*string)(nil))}, testTime()); err != nil {
+			return err
+		}
+		if team, err := tx.GetTeam("team"); err != nil || team.Runner.Version != nil || team.Runner.PID == nil {
+			t.Fatalf("start-team's clear must leave the rest of the runner: %v", err)
 		}
 		at := model.Time{Time: testTime().Add(time.Hour)}
 		if changed, err := tx.TouchAppContact(ptr("team"), at); err != nil || !changed {

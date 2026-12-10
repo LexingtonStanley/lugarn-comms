@@ -154,7 +154,9 @@ func (b *Broker) StartTeam(ctx context.Context, r wire.StartTeamRequest) (wire.S
 		if t.Run, e = tx.BumpTeamRun(t.ID, now); e != nil {
 			return e
 		}
-		if e = tx.UpdateTeam(t.ID, store.TeamPatch{State: ptr(model.TeamStateStarting), StartedAt: ptr(&now), StoppedAt: ptr((*model.Time)(nil))}, now); e != nil {
+		// The new runner writes its own version when it comes up. A runner
+		// older than v0.1.5 never writes it, so it mustn't inherit this one.
+		if e = tx.UpdateTeam(t.ID, store.TeamPatch{State: ptr(model.TeamStateStarting), StartedAt: ptr(&now), StoppedAt: ptr((*model.Time)(nil)), RunnerVersion: ptr((*string)(nil))}, now); e != nil {
 			return e
 		}
 		if r.Resume == nil || !*r.Resume {

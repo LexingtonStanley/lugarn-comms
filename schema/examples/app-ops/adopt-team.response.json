@@ -18,7 +18,8 @@
         "pid": null,
         "pane": null,
         "started_at": null,
-        "heartbeat_at": null
+        "heartbeat_at": null,
+        "version": null
       },
       "hops": {
         "used": 0,

@@ -1412,6 +1412,15 @@
               "type": "null"
             }
           ]
+        },
+        "version": {
+          "description": "The broker version (hello's broker.version) of the runner that is or was last up, written by the runner itself. Null from start-team until the new runner comes up, and always null for a runner older than v0.1.5, which never writes it: a runner that is up with a null version needs a restart to run this broker. Brokers before v0.1.5 omit the field.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
         }
       },
       "required": [

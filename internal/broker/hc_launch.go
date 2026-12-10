@@ -58,7 +58,7 @@ func (i *Integration) launchHC(ctx context.Context, t store.Team) error {
 	if e != nil {
 		return e
 	}
-	binary, dir, e := i.runnerBridge()
+	binary, dir, install, e := i.runnerBridge()
 	if e != nil {
 		return e
 	}
@@ -87,7 +87,7 @@ func (i *Integration) launchHC(ctx context.Context, t store.Team) error {
 		_ = i.hcClose(context.WithoutCancel(ctx), c, record)
 		return e
 	}
-	if e = i.savePlacement(t.ID, runnerPlacement{Workspace: space, Pane: terminal.Address, BridgeDir: dir, Binary: binary}); e != nil {
+	if e = i.savePlacement(t.ID, runnerPlacement{Workspace: space, Pane: terminal.Address, BridgeDir: dir, Binary: binary, Install: install}); e != nil {
 		return e
 	}
 	waiting, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -150,6 +150,11 @@ func (l *integrationLifecycle) openHC(ctx context.Context, m model.Member, start
 	labels["lugarn.launch"] = launch.LaunchID
 	labels["herdr.space"] = space
 	labels["herdr.tab"] = tab
+	if starting.HerdrName != nil {
+		if e = l.i.freeHCName(ctx, c, t, m, *starting.HerdrName); e != nil {
+			return e
+		}
+	}
 	terminal, e := c.Run(ctx, hc.RunOptions{Argv: append([]string{binary}, args...), Cwd: launch.WorkDir, Env: l.i.hcEnvironment(env), Labels: labels, Name: starting.HerdrName})
 	if e != nil {
 		if hc.IsKind(e, "name_taken") {

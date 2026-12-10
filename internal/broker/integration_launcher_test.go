@@ -89,9 +89,12 @@ func TestIntegrationRunnerBridgeHandlesSourcePathWithSpaces(t *testing.T) {
 	must(t, os.WriteFile(source, raw, 0700))
 	i, e := NewIntegration(b, IntegrationOptions{Binary: source})
 	must(t, e)
-	bridge, dir, e := i.runnerBridge()
+	bridge, dir, install, e := i.runnerBridge()
 	must(t, e)
 	defer os.RemoveAll(dir)
+	if install != source {
+		t.Fatal("placement must name the installed executable the bridge stands in for", install)
+	}
 	if plainLaunchPath.MatchString(b.opts.StateDir) && filepath.Dir(dir) != b.opts.StateDir {
 		t.Fatal("bridge should use executable state filesystem", dir)
 	}
@@ -150,10 +153,10 @@ func TestIntegrationBridgeUsesPlainExecutable(t *testing.T) {
 	}
 	i, e := NewIntegration(b, IntegrationOptions{Binary: binary})
 	must(t, e)
-	actual, dir, e := i.runnerBridge()
+	actual, dir, install, e := i.runnerBridge()
 	must(t, e)
-	if actual != binary || dir != "" {
-		t.Fatal("unnecessary temporary executable", actual, dir)
+	if actual != binary || dir != "" || install != "" {
+		t.Fatal("unnecessary temporary executable", actual, dir, install)
 	}
 }
 

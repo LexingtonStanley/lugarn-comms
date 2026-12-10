@@ -33,7 +33,7 @@ func (b *Broker) Hello(ctx context.Context, r wire.HelloRequest) (wire.HelloResu
 	if e != nil {
 		herdr.Running = false
 	}
-	out = wire.HelloResult{Broker: wire.HelloResultBroker{Version: version.Version, Commit: ptr(version.Commit), Protocol: 1, Protocols: []int64{1}}, Schemas: wire.HelloResultSchemas{TeamSpec: []int64{1}, Store: int64(b.db.Version())}, Capabilities: []string{"watch", "resolve-delivery", "hold", "worktrees", "member-model"}, Host: wire.HelloResultHost{ID: b.db.HostID(), OS: h.OS, Arch: h.Arch, Hostname: h.Hostname, StateDir: b.opts.StateDir}, Herdr: herdr, Harnesses: b.opts.Probe.Harnesses(ctx)}
+	out = wire.HelloResult{Broker: wire.HelloResultBroker{Version: version.Version, Commit: ptr(version.Commit), Protocol: 1, Protocols: []int64{1}}, Schemas: wire.HelloResultSchemas{TeamSpec: []int64{1}, Store: int64(b.db.Version())}, Capabilities: []string{"watch", "resolve-delivery", "hold", "worktrees", "member-model", "runner-version"}, Host: wire.HelloResultHost{ID: b.db.HostID(), OS: h.OS, Arch: h.Arch, Hostname: h.Hostname, StateDir: b.opts.StateDir}, Herdr: herdr, Harnesses: b.opts.Probe.Harnesses(ctx)}
 	if b.integration != nil {
 		out.Capabilities = append(out.Capabilities, "spawn", "open-terminal", "return-headless", "start-herdr", "herdr-names", "herdr-placement", "adopt-team", "bring-onto-comms", "forget-team", "hc")
 		var info hc.Info

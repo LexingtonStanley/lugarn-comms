@@ -75,6 +75,13 @@ func Args(l Launch, mode model.Mode) ([]string, error) {
 		for _, name := range commsTools {
 			config("mcp_servers.lugarn.tools."+name+".approval_mode", "approve")
 		}
+		if headless && l.Profile != model.ProfileBypass {
+			// Nobody can answer an approval in a headless turn. 0.164 ran exec
+			// under "never"; 0.174 records "on-request" for these sandboxes, so
+			// pin the policy the protocol was verified on. Panes keep Codex's
+			// default: a person is there. Bypass already skips approvals.
+			config("approval_policy", "never")
+		}
 		if !headless {
 			// The TUI otherwise opens on an "Update available" dialog whenever a
 			// newer Codex exists. It reports no status there, so the runner never

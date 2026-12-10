@@ -115,14 +115,11 @@ func bridgeRecorded(recorded map[string]bool, dir string) bool {
 	return false
 }
 
-// Remove the executable first. On Windows a sharing violation leaves the owner
-// marker intact, so a later sweep can retry after the executable is released.
+// Remove the executables first: the bridge binary, then any refresh spares
+// (decision 97). On Windows a sharing violation leaves the owner marker
+// intact, so a later sweep can retry after the executable is released.
 func removeBridge(dir string) error {
-	name := "lugarn-comms"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+	if err := os.Remove(filepath.Join(dir, bridgeBinaryName())); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	// Unexpected entries are never recursively removed.
@@ -130,9 +127,19 @@ func removeBridge(dir string) error {
 	if err != nil {
 		return err
 	}
+	var spares []string
 	for _, entry := range entries {
-		if entry.Name() != bridgeOwnerFile {
+		switch {
+		case entry.Name() == bridgeOwnerFile:
+		case bridgeSpare.MatchString(entry.Name()):
+			spares = append(spares, entry.Name())
+		default:
 			return os.ErrInvalid
+		}
+	}
+	for _, name := range spares {
+		if err = os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+			return err
 		}
 	}
 	if err = os.Remove(filepath.Join(dir, bridgeOwnerFile)); err != nil {

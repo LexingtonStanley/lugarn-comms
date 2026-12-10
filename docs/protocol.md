@@ -131,10 +131,10 @@ Members record their own workspace IDs, independently of the runner's workspace.
 | `launch/<launch id>/clean-shell.json`, `shell-ready` | POSIX shell bootstrap capsule (including original home selectors) and readiness marker | deleted with the exact launch directory when the launch ends |
 | `launch/<launch id>/runner-launch.json`, `<turn id>.process.json` | Immutable launch description and process birth identity | deleted with the exact launch directory when the launch ends |
 | `launch/<launch id>/pane-launch.json`, `pane-started` | Windows native harness executable, exact argv and only the launch's own environment variables (no copied parent environment); owner-only and never logged; harness startup marker | deleted with the exact launch directory when the launch ends |
-| `runner/<team id>.json` | Recorded workspace/pane and verified runner process; original POSIX home selectors and optional bridge ownership | retained across runner takeover; removed by stop-team |
+| `runner/<team id>.json` | Recorded workspace/pane and verified runner process; original POSIX home selectors and optional bridge ownership, with the installed executable a bridge stands in for | retained across runner takeover; removed by stop-team |
 | `sessions/<member id>/<session hash>.json` | Private initialized-session metadata; Codex rollout remains authoritative for cwd | retained for session resume until the member is removed; its sessions directory is then deleted |
 | `login-path.json` | Login-shell PATH capture, shell, timestamp and issue | refreshed after one hour, and on every start-herdr/start-team |
-| `lugarn-runner-<random>/lugarn-comms[.exe]` | Native bridge plus `owner.sha256` (the state-directory hash), only when the broker executable path needs one | removed by stop-team; owned, unrecorded leftovers older than 60 seconds swept at runner start/takeover and stop-team; state directory preferred when plain, otherwise OS temp directory |
+| `lugarn-runner-<random>/lugarn-comms[.exe]` | Native bridge plus `owner.sha256` (the state-directory hash), only when the broker executable path needs one; after an upgrade, briefly `lugarn-comms.new-<16 hex>[.exe]`, and on Windows `lugarn-comms.old-<16 hex>.exe` while it still runs | removed by stop-team; owned, unrecorded leftovers older than 60 seconds swept at runner start/takeover and stop-team; state directory preferred when plain, otherwise OS temp directory |
 
 Per-launch reconciliation lists `launch/` before reading the store, recognizes only the exact
 ULID directory and documented suffixes, and uses `lstat`. Removing a directory never
@@ -154,6 +154,34 @@ errors. Exact entry links are unlinked without following their targets, as above
 Bridge sweeps leave unmarked directories, other homes' markers and every bridge still
 recorded in a runner placement alone. A Windows executable still in use is retried by
 a later sweep.
+
+**Upgrades and the bridge.** The app's Upgrade replaces the installed broker in place and
+restarts nothing: `mv -f` on POSIX, and on Windows the running file is renamed to
+`lugarn-comms.old-<guid>.exe` and the new one moved in. A runner on a plain path keeps
+running the old file, but everything it execs afterwards is the new binary: members' MCP
+servers (`lugarn-comms mcp --member …`), the POSIX pane bootstrap (`pane-shell`) and
+Windows' `pane-launch`. A runner that runs from a bridge behaves the same way (decision 97):
+
+- The broker that starts it records the installed executable in its placement (`Install`).
+  It's never typed into a shell or put in the runner's environment.
+- Before each member launch and each headless turn, the runner checks that its bridge's
+  binary is still the installed file: the same file (a hard link that survived), or a copy
+  with identical bytes.
+- If it isn't, the runner links (else copies) the installed file to
+  `lugarn-comms.new-<16 hex>` in the bridge directory and renames that over the bridge's
+  binary. The bridge keeps its path, so every path already handed out, in launch files and
+  argv, now reaches the new binary. A running image keeps its old file.
+- On Windows a running image can't be replaced, so the bridge's binary is first renamed
+  aside to `lugarn-comms.old-<16 hex>.exe`. Asides are removed once nothing runs them, at
+  the next refresh or with the bridge. Removing a bridge accepts these two names besides
+  the binary and `owner.sha256`; any other entry still stops it.
+- A missing or unreadable install (the moment between a Windows upgrade's two renames, for
+  one) keeps the old bridge, and the launch goes ahead on it.
+- Refreshes in one runner are serialized, since members launch concurrently.
+
+The runner process itself, and what's already running (an open pane's MCP server, a turn in
+progress), stay on the old binary until they're restarted. `runner.version` tells the app a
+team still runs an older broker ([Teams and runs](#teams-and-runs), decision 98).
 
 The directory and `launch/` are `0700` on POSIX; files are `0600`. On Windows each gets a
 protected DACL (inheritance off) with one entry: full control for the current user.
@@ -521,14 +549,34 @@ known limits:
 
 **Names.** A member's terminal name follows [Herdr names](#herdr-placement) rule:
 
-- the member name first, then `-2`, `-3` and so on, checked against the names of live
-  terminals on the core;
+- the member name first, then `-2`, `-3` and so on, checked against the names of every
+  terminal on the core, live or finished, except the team's own finished terminals;
 - hc refuses names shaped like an address (`t7`, `t1r`), so the broker treats those as
   taken;
-- the recorded name is reused at every later launch, and when a live terminal holds it,
-  the launch fails with `name_taken` (`details.name`).
+- the recorded name is reused at every later launch, so a member keeps its name across
+  stop and start.
 
-hc names are unique only among live terminals, so a finished terminal's name is free again.
+hc keeps names unique only among live terminals, but a finished terminal keeps its name
+until it's removed, and Herdr app shows it. So right before `terminal.run` the broker
+lists the core's terminals and looks at every one with the name the member is about to
+get (decision 99):
+
+- a live one fails the launch with `name_taken` (`details.name`);
+- a finished one the team launched itself (its record in this store, the labels and the
+  address still matching) is removed, and the name goes to the new terminal. `stop-team`
+  removes these anyway; one can be left by a stop that couldn't reach the core, or by
+  a member removed in an edit and added again with a new id;
+- the person's own terminal that this member was brought onto comms from is left as it is
+  (see below);
+- any other finished terminal fails the launch with `name_taken`. The broker never
+  removes a terminal it didn't launch.
+
+A `name_taken` at a launch fails that member's launch only: it's `stopped` with
+`launch_failed`, the `error` has code `name_taken` and `details.name`, and the runner
+carries on with the rest of the team (decision 100). The person frees the name (closes
+or renames the other terminal) and starts the member again. A terminal hc kept alive
+after its program was lost (`keep`, as Herdr app sets it) is now a shell the person may
+be using, so the broker treats it as live and someone else's.
 
 **Status.** The runner keeps one `events.subscribe` connection, filtered on its
 `lugarn.home` and `lugarn.team` labels. It applies the snapshot and then each event in `seq`
@@ -582,9 +630,10 @@ Every value is validated as a harness session id before it's used, as on `herdr`
 confirms `finished`, and launches the member as a managed terminal. On `tabs`, the new
 terminal gets the adopted space and the old terminal's `herdr.tab`, so it lands back in its
 tab when Herdr app still has it; on `workspaces`, a new space. It takes the old terminal's
-name when it had one, which is free once the old one has finished. Otherwise it gets the
+name when it had one, which hc frees once the old one has finished. Otherwise it gets the
 member's name by the rule above. The old terminal is never removed: it belongs to the
-person.
+person. It's the one terminal the broker lets share a name with a new one: both are this
+member, and the old one keeps the person's conversation until they close it.
 
 **Stopping and forgetting.** `stop-team` kills and removes the team's managed terminals
 and its runner, and leaves external members alone. `forget-team` kills and removes only the
@@ -616,6 +665,23 @@ writes a heartbeat every 5 seconds. It's `up` while the heartbeat is under 15 se
 runner for the same team exits at once with `lease_conflict` while the first one's heartbeat
 is fresh.
 
+**The runner's version.** `TeamStatus.runner.version` is the broker version (`hello`'s
+`broker.version`, the release tag verbatim) of the runner that is up, or was last up. The
+runner writes it itself, when it takes the team and with every heartbeat, and `stop-team`
+leaves it as it was. `start-team` clears it in the transaction that sets the team `starting`,
+so it's null until the new runner comes up. A runner from before v0.1.5 never writes it, so:
+
+- `state: up` with a `version` is a runner of that version. When it isn't the version
+  `hello` reports, the team is still on the old broker, and restarting it (stop, then
+  start) runs the installed one.
+- `state: up` with `version: null` is a runner older than v0.1.5. The app can treat it the
+  same way: restart to upgrade.
+- `state: down` with a `version` is the version that ran last.
+
+An upgrade doesn't restart a runner ([Upgrades and the bridge](#state-on-the-host)), so
+this is how the app knows a running team is behind. Brokers before v0.1.5 omit the field;
+`hello`'s `runner-version` capability says it's there (decision 98).
+
 **Reconciling on runner start.** The runner replays nothing that was uncertain. It:
 
 1. Moves every delivery still `delivering` to `uncertain` (`runner_restart`).
@@ -645,8 +711,8 @@ Fails with `herdr_unavailable` if Herdr isn't installed (`details.reason: not_in
 or the team's Herdr server isn't running (`details.reason: not_running`); the app offers
 **Start Herdr**. Starting a running team succeeds with `already_running: true`.
 
-In one transaction it bumps the run, resets the hop budget and review rounds, and sets the
-team `starting`. With `resume: false`, the default, it also:
+In one transaction it bumps the run, resets the hop budget and review rounds, clears
+`runner.version` and sets the team `starting`. With `resume: false`, the default, it also:
 
 - clears each member's current session, so its launch starts a new one (the runner picks
   Claude's id at launch; Codex and OpenCode report theirs on the first turn);
@@ -778,7 +844,9 @@ state always `running`, no lease, no harness.
 worktree preparation, harness/binary resolution and workdir checks, or when `spawn` inserts
 it. If those checks fail for a stopped member's launch, it emits `member.state_changed`
 `stopped → starting`, then `starting → stopped` with `reason: launch_failed` and the failure
-in `error`. Only the runner moves a member to `running`.
+in `error`. Only the runner moves a member to `running`. A launch failure is the member's,
+not the team's: the runner records it and carries on, including when the error is
+`harness_unavailable` or `name_taken` (decision 100).
 
 **How a member becomes stopped:**
 
@@ -1176,7 +1244,12 @@ What the C2c drivers pass. **Verified headless only**, on lexbox on 2026-10-26, 
 against Codex 0.174.0's `--help` for the top level, `exec`, `exec resume` and `resume`, and
 with `--strict-config` dry runs: every flag parses, every `-c` key is known, and the turn
 records the chosen sandbox and model. A real Codex model turn on 0.174 is still to be run
-(decision 92).
+(decision 92). Rechecked for v0.1.5 on lexbox on 2026-12-10 with 0.174.0 dry runs of
+headless `exec` and `exec resume` under each profile: with the approval pin below, the
+turn records `approval_policy: never` under `read-only` and `workspace-write`, as 0.164
+did; without it, `on-request`. A misspelt key (`approval_polcy`) and a bad value (`nevr`)
+are both refused by `--strict-config`, so the key and value are ones 0.174 knows. Still not
+run: a real model turn with the pin (decision 101).
 
 `<comms tools>` is all six tools:
 `mcp__lugarn__send,mcp__lugarn__reply,mcp__lugarn__inbox,mcp__lugarn__team,mcp__lugarn__spawn,mcp__lugarn__stop`.
@@ -1189,6 +1262,7 @@ records the chosen sandbox and model. A real Codex model turn on 0.174 is still 
 | `read-only`         | `--permission-mode plan`                                                                        | `-s read-only`                                                                                 | config `"permission": {"edit": "deny", "bash": "deny"}`                                           |
 | `workspace`         | `--permission-mode acceptEdits`, and `Edit,Write,Bash` added to the same `--allowedTools=` list | `-s workspace-write`                                                                           | config `{"edit": "allow", "bash": "allow", "external_directory": "deny"}`, plus `--auto`          |
 | `bypass`            | `--permission-mode bypassPermissions`                                                           | `--dangerously-bypass-approvals-and-sandbox`                                                   | config `{"edit": "allow", "bash": "allow", "external_directory": "allow"}`, plus `--auto`         |
+| Headless approvals  | nothing extra                                                                                   | `-c approval_policy="never"` under `read-only` and `workspace`, ahead of `exec`; panes keep Codex's default (decision 101) | nothing extra                                                                                     |
 | First headless turn | `claude -p --session-id <uuid>`                                                                 | `codex exec --json`                                                                            | `opencode run --format json`                                                                      |
 | Later turns         | `claude -p --resume <uuid>`                                                                     | `codex exec --json resume <id>`                                                                | `opencode run --format json --session <id>`                                                       |
 | Pane                | `claude --resume <uuid>`, or `--session-id <uuid>` for a new session                            | `codex --no-daemon -c check_for_update_on_startup=false resume <id>`                           | `opencode --session <id>`                                                                         |
@@ -1610,7 +1684,8 @@ Result:
   `start-herdr`, `resolve-delivery`, `hold`, `worktrees`, `herdr-names`, `herdr-placement`,
   `adopt-team`, `bring-onto-comms`, `forget-team`, `hc` (this broker drives herdr-core;
   see [Herdr backends](#herdr-backends)), `member-model` (the spec takes `members[].model`;
-  v0.1.4). Clients ignore unknown flags;
+  v0.1.4), `runner-version` (`TeamStatus.runner.version` is present; v0.1.5). Clients ignore
+  unknown flags;
 - `host`: `id`, `os`, `arch`, `hostname`, `state_dir`, and `logind`: on Linux with
   systemd-logind, `kill_user_processes` (logind's `KillUserProcesses`) and `linger` (the
   user's `Linger`); null elsewhere or when `loginctl` can't say. With `kill_user_processes`
@@ -1724,7 +1799,8 @@ Request: `team` (optional; absent means every team). Result: `teams` (`TeamStatu
 member id, then reviewer member id, ascending (also in `continue-budget`).
 
 `TeamStatus`: `id`, `name`, `pattern`, `revision`, `run`, `state`, `runner` (`state`, `pid`,
-`pane`, `started_at`, `heartbeat_at`), `hops` (`used`, `allowance`, `base`, `exhausted`),
+`pane`, `started_at`, `heartbeat_at`, and from v0.1.5 `version`, see
+[The runner's version](#teams-and-runs)), `hops` (`used`, `allowance`, `base`, `exhausted`),
 `rounds` (per pair, the same plus `writer` and `reviewer`), `counts` (`members`, `running`,
 `headless_turns`, `queued`, `held`, `uncertain`), `started_at`, `stopped_at`,
 `last_app_contact_at`. New optional fields are `display_name`, `adopted`, `forgotten` and
@@ -2140,7 +2216,7 @@ one transaction and records itself in `schema_migrations`.
 | ----------------- | ------------------------------------------------------------------------------------------ |
 | `schema_migrations` | applied migrations                                                                       |
 | `meta`            | `host_id`                                                                                  |
-| `teams`           | the team, its limits, state, run, revision and runner heartbeat; its backend choice, resolved backend and hc core id (migration 3) |
+| `teams`           | the team, its limits, state, run, revision and runner heartbeat; its backend choice, resolved backend and hc core id (migration 3); its runner's version (migration 5) |
 | `external_members` | read-only Herdr bindings for members not yet on comms |
 | `members`         | every member, `human` included; never deleted. Its `model` (migration 4)                   |
 | `worktrees`       | every worktree the broker created, with `removed_at` once `remove-worktrees` removes it     |
@@ -2625,3 +2701,99 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     `member-model`. Store migration 4 adds `members.model`. No new error codes, enums or
     request kinds. Decisions 93 and 94 change no wire shape: the brief-only turn is an
     ordinary `turn.started`/`turn.finished` pair with no consumed messages, as for Codex.
+
+**Upgrades, runner versions, hc names and Codex approvals (v0.1.5)**
+
+97. **A bridged runner execs the installed broker after an upgrade.** When the install path
+    isn't plain (a space, common in Windows user profiles), the runner runs from a hard link
+    or copy in a `lugarn-runner-*` bridge. After an Upgrade the bridge still held the old
+    file, so the old runner kept handing out old MCP servers. Those refuse the store the new
+    binary has migrated (`unsupported_version`, "store is newer than this binary"), so every
+    comms tool failed until the team restarted. A plain path never had the problem: Flare's
+    emulator round 53 saw new MCP servers there. Now the runner refreshes its bridge in
+    place before each member launch and headless turn, from the install path the starting
+    broker recorded in its placement ([Upgrades and the bridge](#state-on-the-host)).
+    - **The placement, not the environment, carries the install path.** The placement
+      already records the bridge, is private (0600) and is rewritten at every start. A
+      Herdr 0.9 runner pane that gets reused keeps the environment of the start that made
+      it.
+    - **The bridge keeps its path; members don't get the install path instead.** A path
+      that isn't plain is what the bridge exists to keep out of a typed shell line (Herdr
+      0.9's pane bootstrap), and launch files and argv that are already handed out name the
+      bridge.
+    - **A copy is compared byte for byte.** A hard link is the same file (`os.SameFile`).
+      A copy's size and mtime can't prove it's the same build, and it's only made where
+      the file system refuses a link, so reading both files is rare.
+    - **On Windows the running image is renamed aside, then the new file renamed in.** A
+      running image can't be replaced. Between the two renames there's no bridge binary
+      for a moment, and anything starting from the bridge then fails to start; a refresh
+      happens only after an upgrade, and the runner's own launches wait for it.
+
+    Rejected: having the first app op after an upgrade refresh every recorded bridge. It
+    runs in another process from the runner's launches, and the runner must check before
+    each launch anyway. **Open:** hc runs argv directly, so an hc runner needs no bridge at
+    all; v0.1.5 keeps the bridge on both backends, as v0.1.3 made it.
+98. **Each team's runner version is on the wire.** An upgrade restarts nothing, so after one
+    a running team still runs the old broker, and the app has had no way to say "this team
+    is still on the old broker; restart it to use 0.1.5". `TeamStatus.runner.version` is the
+    broker version of the runner that is or was last up, stored in `teams.runner_version`
+    (migration 5). The runner writes it, when it takes the team and with each heartbeat,
+    since it's the one process that knows its own version. `start-team` clears it first:
+    a runner older than v0.1.5 never writes the column, so without the clear it would
+    inherit the version of a newer runner before it. Null while up therefore means older
+    than v0.1.5, and the app can treat it as "restart to upgrade". A v0.1.5 broker always
+    sends the field, null where there's no value, but the schema keeps it optional, as it
+    does every field added since v0.1.0, because older brokers omit it; the
+    `runner-version` capability says it's there. Rejected: having the starting broker write its
+    own version. It's normally the runner's build, but a runner that takes over a team
+    with a stale heartbeat runs whatever binary started it, and only the runner itself
+    knows what it is.
+99. **A member's hc terminal name is its own, finished terminals included.** hc names are
+    unique among live terminals only. A finished terminal keeps its name until it's
+    removed, and Herdr app lists it, so a second terminal with the name reads as a
+    duplicate; Flare saw `manager-2` and `worker-1-2` next to the first run's finished
+    `manager` and `worker-1` (round 52, v0.1.3). The broker now checks every terminal on
+    the core, live or finished, right before `terminal.run`. It removes the team's own
+    finished terminals with the name, which `stop-team` would have removed anyway, so
+    the name moves to the new terminal and stays stable across stop and start. A new name
+    skips any other terminal's name, finished or not. A recorded name held by someone
+    else's terminal fails with `name_taken`, as a live one always has. Bringing a member
+    onto comms is the one exception: the managed terminal takes the name of the person's
+    old terminal, which has finished and stays theirs. Rejected: removing any finished
+    terminal with the name. The broker doesn't remove what it didn't launch. Herdr 0.9
+    needs nothing: `herdr agent list` shows every agent the server has, `reserveAgentName`
+    already counts all of them, and a 0.9 agent leaves the list when its pane closes, so
+    there's no finished agent holding a name. Not reproduced: on v0.1.4, stop and start
+    kept `manager` and `worker-1` on a private core, with and without `keep`, after a
+    member exited and after a wake, because the recorded name is reused and stop removes
+    the terminals. Before this change a `-2` needed a member with no recorded name (a new
+    id) whose name was reserved by another member on the same server or held by a live
+    terminal; which of those round 52 hit is still open.
+100. **`name_taken` at a launch fails the member, not the runner.** A runner starting or
+    waking members swallowed `launch_failed` and `harness_unavailable` and exited on any
+    other error. `name_taken` reached it from an hc or Herdr launch, so one member whose
+    name was held stopped the whole team, and left the members it was launching at that
+    moment half-started (a live terminal with no runner). Seen on a private core: a
+    member's program killed under `keep` left a shell holding its name, and the next start
+    exited the runner with code 26. The member is still `stopped` with `launch_failed` and
+    the `name_taken` error, as before; the rest of the team runs.
+101. **Headless Codex never asks for approval.** Nobody can answer an approval prompt in a
+    headless turn. Codex 0.164 ran `exec` under the `never` policy, and the protocol was
+    verified on that; 0.174 records `on-request` under `read-only` and `workspace-write`
+    (decision 92's open point). So headless turns under those profiles carry
+    `-c approval_policy="never"`: an action the sandbox doesn't allow fails and the model
+    is told, rather than the turn waiting on a question until it times out. The comms tools
+    keep their per-tool `approve`. Panes are left on Codex's default, because a person is
+    there to answer, and `bypass` already turns approvals off. Verified with 0.174.0
+    `--strict-config` dry runs, which take the key and value and refuse misspellings of
+    either. **Open:** a real 0.174 model turn with the pin, to see a shell command under
+    `read-only` refused rather than left waiting; Lex's Codex usage was exhausted for this
+    change.
+102. **What's new on the wire.** `Runner.version` (in `TeamStatus.runner` and everywhere
+    else a team's runner appears), optional in the schema and always sent from v0.1.5, a string or null. The
+    `runner-version` capability says it's there; the app reads it only when
+    `hello.capabilities` lists `runner-version`, since older brokers omit it. Store
+    migration 5 adds `teams.runner_version`. No new error codes, enums or request kinds:
+    decision 99 adds a cause of `name_taken` (a finished terminal), and decision 100 moves
+    where a launch's `name_taken` lands (on the member, not the runner). Decisions 97 and
+    101 change no wire shape; the runner placement's `Install` is host state.

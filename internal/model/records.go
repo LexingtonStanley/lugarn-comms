@@ -174,6 +174,10 @@ type Runner struct {
 	Pane        *string     `json:"pane"`
 	StartedAt   *Time       `json:"started_at"`
 	HeartbeatAt *Time       `json:"heartbeat_at"`
+	// Version is the broker version of the runner that is or was last up. A
+	// runner older than v0.1.5 never writes it: up with null means "restart to
+	// upgrade" (decision 98).
+	Version *string `json:"version"`
 }
 
 // TeamStatus is the common.v1 TeamStatus record.

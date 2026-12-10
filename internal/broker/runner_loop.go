@@ -164,7 +164,7 @@ func (r *Runner) workMember(ctx context.Context, m model.Member) error {
 		} else {
 			e = r.openPane(ctx, m, model.LeaseCauseStart)
 		}
-		if e != nil && (model.AsError(e).Code == model.ErrorLaunchFailed || model.AsError(e).Code == model.ErrorHarnessUnavailable) {
+		if memberLaunchError(e) {
 			return nil
 		}
 		return e
@@ -179,6 +179,21 @@ func (r *Runner) workMember(ctx context.Context, m model.Member) error {
 		return r.runPane(ctx, m)
 	}
 	return nil
+}
+
+// memberLaunchError is a launch failure the member carries (stop_reason
+// launch_failed, with the error on its member.state_changed event). The runner
+// goes on with the rest of the team. A name another terminal or agent holds is
+// one: it's that member's to fix, not the team's (decision 100).
+func memberLaunchError(e error) bool {
+	if e == nil {
+		return false
+	}
+	switch model.AsError(e).Code {
+	case model.ErrorLaunchFailed, model.ErrorHarnessUnavailable, model.ErrorNameTaken:
+		return true
+	}
+	return false
 }
 func (r *Runner) syncHolds(ctx context.Context, m model.Member) (bool, error) {
 	active := false

@@ -22,9 +22,12 @@ func (i *Integration) Attach() { i.b.integration = i; i.b.opts.Launcher = i; i.b
 
 type runnerPlacement struct {
 	Workspace, Pane, BridgeDir, Binary string
-	PID                                int64
-	Birth                              string
-	Environment                        shellEnvironment `json:",omitempty"`
+	// Install is the broker executable the bridge stands in for, recorded only
+	// with a bridge. The runner refreshes its bridge from it (decision 97).
+	Install     string `json:",omitempty"`
+	PID         int64
+	Birth       string
+	Environment shellEnvironment `json:",omitempty"`
 }
 
 func (i *Integration) placementPath(team string) string {
@@ -54,10 +57,12 @@ func (i *Integration) savePlacement(team string, p runnerPlacement) error {
 	return statedir.WriteSecret(path, raw)
 }
 
-func (i *Integration) runnerBridge() (string, string, error) {
+// runnerBridge returns the runner's executable, its bridge directory when it
+// needs one, and the installed executable that bridge stands in for.
+func (i *Integration) runnerBridge() (string, string, string, error) {
 	i.sweepRunnerBridges()
 	if plainLaunchPath.MatchString(i.opts.Binary) {
-		return i.opts.Binary, "", nil
+		return i.opts.Binary, "", "", nil
 	}
 	base := ""
 	if plainLaunchPath.MatchString(i.b.opts.StateDir) {
@@ -65,13 +70,13 @@ func (i *Integration) runnerBridge() (string, string, error) {
 	}
 	dir, e := os.MkdirTemp(base, "lugarn-runner-")
 	if e != nil {
-		return "", "", e
+		return "", "", "", e
 	}
-	fail := func(e error) (string, string, error) {
+	fail := func(e error) (string, string, string, error) {
 		if dir != "" {
 			_ = os.RemoveAll(dir)
 		}
-		return "", "", e
+		return "", "", "", e
 	}
 	if e = statedir.Ensure(dir); e != nil {
 		return fail(e)
@@ -87,28 +92,13 @@ func (i *Integration) runnerBridge() (string, string, error) {
 	if e != nil || !plainLaunchPath.MatchString(safe) {
 		return fail(model.NewError(model.ErrorRunnerUnavailable, "cannot create a shell-safe native runner bridge").WithDetail("reason", "unresolvable"))
 	}
-	name := "lugarn-comms"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	target := filepath.Join(dir, name)
+	name := bridgeBinaryName()
 	// Only the trusted broker executable is linked/copied, never configuration or
 	// credentials. The kernel resolves its original path, including spaces.
-	if e = os.Link(i.opts.Binary, target); e != nil {
-		raw, e := os.ReadFile(i.opts.Binary)
-		if e != nil {
-			return fail(e)
-		}
-		if e = statedir.WriteSecret(target, raw); e != nil {
-			return fail(e)
-		}
-		if runtime.GOOS != "windows" {
-			if e = os.Chmod(target, 0700); e != nil {
-				return fail(e)
-			}
-		}
+	if e = linkOrCopyBinary(i.opts.Binary, filepath.Join(dir, name)); e != nil {
+		return fail(e)
 	}
-	return filepath.Join(safe, name), dir, nil
+	return filepath.Join(safe, name), dir, i.opts.Binary, nil
 }
 func (i *Integration) rootEnv() map[string]string {
 	env := map[string]string{"LUGARN_COMMS_HOME": i.b.opts.StateDir, "LUGARN_COMMS_POINTER_HOME": i.opts.HomeDir, "PATH": completeSystemPath()}
@@ -203,12 +193,12 @@ func (i *Integration) Launch(ctx context.Context, t store.Team) error {
 		}
 		workspace, pane = ws.ID, ws.RootPane
 	}
-	bridge, dir, e := i.runnerBridge()
+	bridge, dir, install, e := i.runnerBridge()
 	if e != nil {
 		_ = i.closeOwnedPane(context.WithoutCancel(ctx), t.HerdrServer, workspace, pane)
 		return e
 	}
-	placed := runnerPlacement{Workspace: workspace, Pane: pane, BridgeDir: dir, Binary: bridge, Environment: original}
+	placed := runnerPlacement{Workspace: workspace, Pane: pane, BridgeDir: dir, Binary: bridge, Install: install, Environment: original}
 	if e = i.savePlacement(t.ID, placed); e != nil {
 		if dir != "" {
 			_ = os.RemoveAll(dir)

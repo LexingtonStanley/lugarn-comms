@@ -45,7 +45,7 @@ func TestIntegrationTeardownEndsOwnedLaunchArtifacts(t *testing.T) {
 	must(t, e)
 	i.opts.Binary = filepath.Join(t.TempDir(), "broker with spaces"+filepath.Ext(source))
 	must(t, os.WriteFile(i.opts.Binary, raw, 0700))
-	bridge, dir, e := i.runnerBridge()
+	bridge, dir, _, e := i.runnerBridge()
 	must(t, e)
 	defer os.RemoveAll(dir)
 	must(t, i.savePlacement("t", runnerPlacement{Workspace: "workspace-owned", Pane: "root-owned", BridgeDir: dir, Binary: bridge}))

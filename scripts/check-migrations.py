@@ -341,6 +341,12 @@ ok("live hold found for writer") if hold == (1,) else fail("no live hold")
 counts = db.execute("SELECT * FROM spawn_counts").fetchall()
 ok("spawn_counts view queries (no spawners in this team)") if counts == [] else fail(f"spawn_counts {counts}")
 
+# Migration 5: the runner writes its own version; start-team clears it.
+db.execute("UPDATE teams SET runner_version = 'v0.1.5' WHERE id = ?", (TEAM,))
+rv = db.execute("SELECT runner_version FROM teams WHERE id = ?", (TEAM,)).fetchone()
+ok("teams.runner_version round-trips") if rv == ("v0.1.5",) else fail(f"runner_version {rv}")
+db.execute("UPDATE teams SET runner_version = NULL WHERE id = ?", (TEAM,))
+
 fk = db.execute("PRAGMA foreign_key_check").fetchall()
 ok("foreign_key_check clean") if not fk else fail(f"foreign_key_check: {fk}")
 
@@ -401,6 +407,10 @@ must_fail("auto_reply without reply_to",
           (TEAM, REVIEWER, TURN1), expect="CHECK")
 must_fail("stop_reason on a running member",
           "UPDATE members SET stop_reason = 'person' WHERE id = ?", (WRITER,), expect="CHECK")
+must_fail("empty runner version",
+          "UPDATE teams SET runner_version = '' WHERE id = ?", (TEAM,), expect="CHECK")
+must_fail("runner version over 128 characters",
+          "UPDATE teams SET runner_version = ? WHERE id = ?", ("v" * 129, TEAM), expect="CHECK")
 must_fail("member host set in v1",
           "UPDATE members SET host = 'ufo' WHERE id = ?", (WRITER,), expect="CHECK")
 must_fail("unknown event type",

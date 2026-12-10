@@ -10,6 +10,7 @@ import (
 
 	"github.com/LexingtonStanley/lugarn-comms/internal/model"
 	"github.com/LexingtonStanley/lugarn-comms/internal/store"
+	"github.com/LexingtonStanley/lugarn-comms/internal/version"
 	"github.com/LexingtonStanley/lugarn-comms/internal/wire"
 )
 
@@ -122,7 +123,7 @@ func (r *Runner) acquire(ctx context.Context) error {
 		r.freshStart = t.State == model.TeamStateStarting
 		now := r.b.now()
 		old := t.Runner.State
-		r.owner = model.Runner{State: model.RunnerStateUp, PID: &r.opts.PID, Pane: r.opts.Pane, StartedAt: &now, HeartbeatAt: &now}
+		r.owner = model.Runner{State: model.RunnerStateUp, PID: &r.opts.PID, Pane: r.opts.Pane, StartedAt: &now, HeartbeatAt: &now, Version: ptr(version.Version)}
 		if e = tx.Heartbeat(t.ID, r.owner, now); e != nil {
 			return e
 		}
