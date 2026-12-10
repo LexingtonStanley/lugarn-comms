@@ -1799,7 +1799,8 @@ Request: `team` (optional; absent means every team). Result: `teams` (`TeamStatu
 member id, then reviewer member id, ascending (also in `continue-budget`).
 
 `TeamStatus`: `id`, `name`, `pattern`, `revision`, `run`, `state`, `runner` (`state`, `pid`,
-`pane`, `started_at`, `heartbeat_at`), `hops` (`used`, `allowance`, `base`, `exhausted`),
+`pane`, `started_at`, `heartbeat_at`, and from v0.1.5 `version`, see
+[The runner's version](#teams-and-runs)), `hops` (`used`, `allowance`, `base`, `exhausted`),
 `rounds` (per pair, the same plus `writer` and `reviewer`), `counts` (`members`, `running`,
 `headless_turns`, `queued`, `held`, `uncertain`), `started_at`, `stopped_at`,
 `last_app_contact_at`. New optional fields are `display_name`, `adopted`, `forgotten` and
@@ -2787,3 +2788,11 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     either. **Open:** a real 0.174 model turn with the pin, to see a shell command under
     `read-only` refused rather than left waiting; Lex's Codex usage was exhausted for this
     change.
+102. **What's new on the wire.** `Runner.version` (in `TeamStatus.runner` and everywhere
+    else a team's runner appears), always present from v0.1.5, a string or null. The
+    `runner-version` capability says it's there; the app reads it only when
+    `hello.capabilities` lists `runner-version`, since older brokers omit it. Store
+    migration 5 adds `teams.runner_version`. No new error codes, enums or request kinds:
+    decision 99 adds a cause of `name_taken` (a finished terminal), and decision 100 moves
+    where a launch's `name_taken` lands (on the member, not the runner). Decisions 97 and
+    101 change no wire shape; the runner placement's `Install` is host state.
