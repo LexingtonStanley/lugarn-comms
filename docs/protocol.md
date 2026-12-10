@@ -2741,9 +2741,10 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     since it's the one process that knows its own version. `start-team` clears it first:
     a runner older than v0.1.5 never writes the column, so without the clear it would
     inherit the version of a newer runner before it. Null while up therefore means older
-    than v0.1.5, and the app can treat it as "restart to upgrade". The field is always
-    present from v0.1.5, null where there's no value, as the rest of the record is; the
-    `runner-version` capability says so. Rejected: having the starting broker write its
+    than v0.1.5, and the app can treat it as "restart to upgrade". A v0.1.5 broker always
+    sends the field, null where there's no value, but the schema keeps it optional, as it
+    does every field added since v0.1.0, because older brokers omit it; the
+    `runner-version` capability says it's there. Rejected: having the starting broker write its
     own version. It's normally the runner's build, but a runner that takes over a team
     with a stale heartbeat runs whatever binary started it, and only the runner itself
     knows what it is.
@@ -2789,7 +2790,7 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     `read-only` refused rather than left waiting; Lex's Codex usage was exhausted for this
     change.
 102. **What's new on the wire.** `Runner.version` (in `TeamStatus.runner` and everywhere
-    else a team's runner appears), always present from v0.1.5, a string or null. The
+    else a team's runner appears), optional in the schema and always sent from v0.1.5, a string or null. The
     `runner-version` capability says it's there; the app reads it only when
     `hello.capabilities` lists `runner-version`, since older brokers omit it. Store
     migration 5 adds `teams.runner_version`. No new error codes, enums or request kinds:

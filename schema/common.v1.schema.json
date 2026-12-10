@@ -1428,8 +1428,7 @@
         "pid",
         "pane",
         "started_at",
-        "heartbeat_at",
-        "version"
+        "heartbeat_at"
       ],
       "additionalProperties": false
     },
