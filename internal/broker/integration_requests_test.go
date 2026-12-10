@@ -11,6 +11,7 @@ import (
 
 	"github.com/LexingtonStanley/lugarn-comms/internal/herdr"
 	"github.com/LexingtonStanley/lugarn-comms/internal/model"
+	"github.com/LexingtonStanley/lugarn-comms/internal/policy"
 	"github.com/LexingtonStanley/lugarn-comms/internal/store"
 	"github.com/LexingtonStanley/lugarn-comms/internal/wire"
 )
@@ -34,13 +35,18 @@ func TestIntegrationRequestConversionsAndStop(t *testing.T) {
 	i, e := NewIntegration(b, IntegrationOptions{Binary: bin, HomeDir: t.TempDir(), Herdr: func(string) HerdrAPI { return client }})
 	must(t, e)
 	r := i.Runner("t", RunnerOptions{Binary: func(model.Harness) (string, error) { return bin, nil }})
+	// The never-run Claude member's brief-only turn (decision 93) comes first.
+	r.opts.Headless = &headlessStub{fn: func(s turnStart) {
+		s.handle.complete(TurnOutcome{Acknowledged: true, Session: s.launch.Session, ExitCode: ptr(int64(0)), Text: "ready"})
+	}}
+	r.opts.Processes = &fakeProcesses{alive: true, birth: "fake"}
 	must(t, r.acquire(ctx))
 	l := r.opts.Requests.(*integrationLifecycle)
 	req := model.Request{Team: "t", Kind: model.RequestKindOpenTerminal, Member: ptr(model.MemberRef{ID: "writer", Name: "writer"}), Args: map[string]any{}}
 	must(t, l.Execute(ctx, req))
 	m, e := l.current(ctx, "writer")
 	must(t, e)
-	if m.Lease.Generation != 1 || m.Lease.Driver != model.DriverPane {
+	if m.Lease.Generation != 2 || m.Lease.Driver != model.DriverPane {
 		t.Fatal(m)
 	}
 	oldLaunch := *m.Lease.Launch
@@ -48,7 +54,7 @@ func TestIntegrationRequestConversionsAndStop(t *testing.T) {
 	must(t, l.Execute(ctx, req))
 	m, e = l.current(ctx, "writer")
 	must(t, e)
-	if m.Lease.Driver != model.DriverHeadless || m.Lease.Generation != 2 || *m.Lease.Launch == oldLaunch {
+	if m.Lease.Driver != model.DriverHeadless || m.Lease.Generation != 3 || *m.Lease.Launch == oldLaunch {
 		t.Fatal(m)
 	}
 	if len(client.states) != 2 || client.states[0] != model.ActivityIdle || client.states[1] != model.ActivityDone {
@@ -125,6 +131,10 @@ func TestIntegrationPaneExitRestoresHeadlessWithoutWaitingOnItself(t *testing.T)
 	i, e := NewIntegration(b, IntegrationOptions{Binary: bin, HomeDir: t.TempDir(), Herdr: func(string) HerdrAPI { return client }})
 	must(t, e)
 	r := i.Runner("t", RunnerOptions{Binary: func(model.Harness) (string, error) { return bin, nil }})
+	r.opts.Headless = &headlessStub{fn: func(s turnStart) {
+		s.handle.complete(TurnOutcome{Acknowledged: true, Session: s.launch.Session, ExitCode: ptr(int64(0)), Text: "ready"})
+	}}
+	r.opts.Processes = &fakeProcesses{alive: true, birth: "fake"}
 	must(t, r.acquire(ctx))
 	l := r.opts.PaneLifecycle.(*integrationLifecycle)
 	m, e := l.current(ctx, "writer")
@@ -144,12 +154,12 @@ func TestIntegrationPaneExitRestoresHeadlessWithoutWaitingOnItself(t *testing.T)
 	if client.closed == 0 {
 		t.Fatal("pane exit left an owned clean-shell tab")
 	}
-	if m.Lease.Driver != model.DriverHeadless || m.Lease.Generation != 2 {
+	if m.Lease.Driver != model.DriverHeadless || m.Lease.Generation != 3 { // brief turn, pane, headless
 		t.Fatal(m)
 	}
 }
 
-func TestIntegrationUnusedClaudeSessionStartsThenResumesWithoutLosingBrief(t *testing.T) {
+func TestIntegrationUnusedClaudeSessionIsBriefedBeforeItsPane(t *testing.T) {
 	b, _ := setup(t)
 	ctx := context.Background()
 	must(t, b.db.Write(ctx, func(tx *store.Tx) error {
@@ -171,10 +181,20 @@ func TestIntegrationUnusedClaudeSessionStartsThenResumesWithoutLosingBrief(t *te
 	must(t, e)
 	m, e = r.launchHeadless(ctx, *m, model.LeaseCauseStart)
 	must(t, e)
-	// Assigning an id did not create a harness session. The first pane must use
-	// --session-id, even though the member already carries that assigned id.
+	// Assigning an id did not create a harness session, and nothing briefed it.
+	// The pane's brief-only turn creates it (--session-id) with the brief, and
+	// the pane then resumes it (decision 93).
+	brief := &headlessStub{started: make(chan turnStart, 1), fn: func(s turnStart) {
+		s.handle.complete(TurnOutcome{Acknowledged: true, Session: s.launch.Session, ExitCode: ptr(int64(0)), Text: "ready"})
+	}}
+	r.opts.Headless = brief
+	r.opts.Processes = &fakeProcesses{alive: true, birth: "fake"}
 	must(t, l.Open(ctx, *m, model.LeaseCauseOpenTerminal))
-	if !slices.Contains(client.args, "--session-id") || slices.Contains(client.args, "--resume") {
+	first := <-brief.started
+	if !first.launch.NewSession || !strings.Contains(first.prompt, "Real Lugarn headers end with") || !strings.HasSuffix(first.prompt, policy.WaitForTaskLine) {
+		t.Fatal("brief-only turn", first.launch, first.prompt)
+	}
+	if slices.Contains(client.args, "--session-id") || !slices.Contains(client.args, "--resume") {
 		t.Fatal(client.args)
 	}
 	m, e = l.current(ctx, "writer")
@@ -190,12 +210,11 @@ func TestIntegrationUnusedClaudeSessionStartsThenResumesWithoutLosingBrief(t *te
 		s.handle.complete(TurnOutcome{Acknowledged: true, Session: m.Session, ExitCode: ptr(int64(0))})
 	}}
 	r.opts.Headless = driver
-	r.opts.Processes = &fakeProcesses{alive: true, birth: "fake"}
 	sendToWriter(t, b, "first actual task")
 	must(t, r.runTurn(ctx, *m))
 	started := <-driver.started
-	if started.launch.NewSession || !strings.Contains(started.prompt, "Real Lugarn headers end with") {
-		t.Fatal("initialized but unbriefed session was not resumed with its brief", started.launch, started.prompt)
+	if started.launch.NewSession || strings.Contains(started.prompt, "Real Lugarn headers end with") || !strings.Contains(started.prompt, "first actual task") {
+		t.Fatal("briefed session was not resumed with its task alone", started.launch, started.prompt)
 	}
 }
 

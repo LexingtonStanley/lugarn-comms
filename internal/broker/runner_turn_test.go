@@ -275,6 +275,14 @@ func TestRunnerHeadlessTeamCapAndBatchOrder(t *testing.T) {
 	if blocked != nil {
 		t.Fatal("team headless_turns cap exceeded")
 	}
+	// A brief-only turn before a pane isn't held to the cap (decision 94), and
+	// still consumes nothing.
+	brief, e := r.prepareTurnKind(ctx, *reviewer, true)
+	must(t, e)
+	if brief == nil || len(brief.items) != 0 {
+		t.Fatal("brief-only turn waited for a headless slot", brief)
+	}
+	must(t, r.finishTurn(ctx, brief, TurnOutcome{Error: "fake failure"}, false))
 	must(t, r.finishTurn(ctx, w, TurnOutcome{Error: "fake failure"}, false))
 	ready, e := r.prepareTurn(ctx, *reviewer)
 	must(t, e)

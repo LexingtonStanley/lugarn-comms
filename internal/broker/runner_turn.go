@@ -65,7 +65,10 @@ func (r *Runner) prepareTurnKind(ctx context.Context, m model.Member, briefOnly 
 		if e != nil {
 			return e
 		}
-		if n >= t.HeadlessTurns {
+		// A brief-only turn stands in for a pane the person is waiting to see, and
+		// ends after one short reply. Queuing it behind long task turns would hold
+		// that pane back for up to their timeout (decision 94), so it isn't capped.
+		if n >= t.HeadlessTurns && !briefOnly {
 			return nil
 		}
 		rs, e := tx.ListOpenRequests(t.ID)
@@ -158,7 +161,7 @@ func (r *Runner) runPreparedTurn(ctx context.Context, w *runnerTurn) (err error)
 	if ctx.Err() != nil {
 		return nil
 	}
-	desc := TurnLaunch{Harness: *m.Harness, Profile: *m.Profile, Workdir: *m.Workdir, StateDir: r.b.opts.StateDir, LaunchID: w.turn.Launch, MemberID: m.ID, Binary: binary, Session: w.turn.SessionIDStart}
+	desc := TurnLaunch{Harness: *m.Harness, Profile: *m.Profile, Workdir: *m.Workdir, StateDir: r.b.opts.StateDir, LaunchID: w.turn.Launch, MemberID: m.ID, Binary: binary, Session: w.turn.SessionIDStart, Model: memberModel(m)}
 	if m.Harness != nil && *m.Harness == model.HarnessClaude && m.Session != nil {
 		e = r.b.db.Read(ctx, func(tx *store.Tx) error {
 			s, e := tx.GetMemberSession(m.ID, *m.Session)
