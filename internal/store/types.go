@@ -60,6 +60,8 @@ type TeamPatch struct {
 	TurnTimeoutSeconds *int64
 	StartedAt          **model.Time
 	StoppedAt          **model.Time
+	// RunnerVersion is otherwise written with the runner's record (Heartbeat).
+	RunnerVersion **string
 }
 
 // MemberParams contains the stored fields needed to insert a member.

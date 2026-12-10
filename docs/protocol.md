@@ -644,6 +644,23 @@ writes a heartbeat every 5 seconds. It's `up` while the heartbeat is under 15 se
 runner for the same team exits at once with `lease_conflict` while the first one's heartbeat
 is fresh.
 
+**The runner's version.** `TeamStatus.runner.version` is the broker version (`hello`'s
+`broker.version`, the release tag verbatim) of the runner that is up, or was last up. The
+runner writes it itself, when it takes the team and with every heartbeat, and `stop-team`
+leaves it as it was. `start-team` clears it in the transaction that sets the team `starting`,
+so it's null until the new runner comes up. A runner from before v0.1.5 never writes it, so:
+
+- `state: up` with a `version` is a runner of that version. When it isn't the version
+  `hello` reports, the team is still on the old broker, and restarting it (stop, then
+  start) runs the installed one.
+- `state: up` with `version: null` is a runner older than v0.1.5. The app can treat it the
+  same way: restart to upgrade.
+- `state: down` with a `version` is the version that ran last.
+
+An upgrade doesn't restart a runner ([Upgrades and the bridge](#state-on-the-host)), so
+this is how the app knows a running team is behind. Brokers before v0.1.5 omit the field;
+`hello`'s `runner-version` capability says it's there (decision 98).
+
 **Reconciling on runner start.** The runner replays nothing that was uncertain. It:
 
 1. Moves every delivery still `delivering` to `uncertain` (`runner_restart`).
@@ -673,8 +690,8 @@ Fails with `herdr_unavailable` if Herdr isn't installed (`details.reason: not_in
 or the team's Herdr server isn't running (`details.reason: not_running`); the app offers
 **Start Herdr**. Starting a running team succeeds with `already_running: true`.
 
-In one transaction it bumps the run, resets the hop budget and review rounds, and sets the
-team `starting`. With `resume: false`, the default, it also:
+In one transaction it bumps the run, resets the hop budget and review rounds, clears
+`runner.version` and sets the team `starting`. With `resume: false`, the default, it also:
 
 - clears each member's current session, so its launch starts a new one (the runner picks
   Claude's id at launch; Codex and OpenCode report theirs on the first turn);
@@ -1638,7 +1655,8 @@ Result:
   `start-herdr`, `resolve-delivery`, `hold`, `worktrees`, `herdr-names`, `herdr-placement`,
   `adopt-team`, `bring-onto-comms`, `forget-team`, `hc` (this broker drives herdr-core;
   see [Herdr backends](#herdr-backends)), `member-model` (the spec takes `members[].model`;
-  v0.1.4). Clients ignore unknown flags;
+  v0.1.4), `runner-version` (`TeamStatus.runner.version` is present; v0.1.5). Clients ignore
+  unknown flags;
 - `host`: `id`, `os`, `arch`, `hostname`, `state_dir`, and `logind`: on Linux with
   systemd-logind, `kill_user_processes` (logind's `KillUserProcesses`) and `linger` (the
   user's `Linger`); null elsewhere or when `loginctl` can't say. With `kill_user_processes`
@@ -2168,7 +2186,7 @@ one transaction and records itself in `schema_migrations`.
 | ----------------- | ------------------------------------------------------------------------------------------ |
 | `schema_migrations` | applied migrations                                                                       |
 | `meta`            | `host_id`                                                                                  |
-| `teams`           | the team, its limits, state, run, revision and runner heartbeat; its backend choice, resolved backend and hc core id (migration 3) |
+| `teams`           | the team, its limits, state, run, revision and runner heartbeat; its backend choice, resolved backend and hc core id (migration 3); its runner's version (migration 5) |
 | `external_members` | read-only Herdr bindings for members not yet on comms |
 | `members`         | every member, `human` included; never deleted. Its `model` (migration 4)                   |
 | `worktrees`       | every worktree the broker created, with `removed_at` once `remove-worktrees` removes it     |
@@ -2685,3 +2703,17 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     runs in another process from the runner's launches, and the runner must check before
     each launch anyway. **Open:** hc runs argv directly, so an hc runner needs no bridge at
     all; v0.1.5 keeps the bridge on both backends, as v0.1.3 made it.
+98. **Each team's runner version is on the wire.** An upgrade restarts nothing, so after one
+    a running team still runs the old broker, and the app has had no way to say "this team
+    is still on the old broker; restart it to use 0.1.5". `TeamStatus.runner.version` is the
+    broker version of the runner that is or was last up, stored in `teams.runner_version`
+    (migration 5). The runner writes it, when it takes the team and with each heartbeat,
+    since it's the one process that knows its own version. `start-team` clears it first:
+    a runner older than v0.1.5 never writes the column, so without the clear it would
+    inherit the version of a newer runner before it. Null while up therefore means older
+    than v0.1.5, and the app can treat it as "restart to upgrade". The field is always
+    present from v0.1.5, null where there's no value, as the rest of the record is; the
+    `runner-version` capability says so. Rejected: having the starting broker write its
+    own version. It's normally the runner's build, but a runner that takes over a team
+    with a stale heartbeat runs whatever binary started it, and only the runner itself
+    knows what it is.

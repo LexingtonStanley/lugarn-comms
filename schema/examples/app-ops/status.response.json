@@ -16,7 +16,8 @@
           "pid": 48211,
           "pane": "pane-11",
           "started_at": "2026-10-26T14:00:02.074Z",
-          "heartbeat_at": "2026-10-26T14:05:05.285Z"
+          "heartbeat_at": "2026-10-26T14:05:05.285Z",
+          "version": "v0.1.5"
         },
         "hops": {
           "used": 5,

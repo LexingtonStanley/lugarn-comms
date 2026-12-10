@@ -15,7 +15,7 @@ const teamColumns = `id, name, pattern, spec_version, revision, run, state,
  herdr_server, herdr_workspace, hop_budget, review_rounds, per_recipient,
  headless_turns, turn_timeout_seconds, runner_state, runner_pid, runner_pane,
  runner_started_at, runner_heartbeat_at, last_app_contact_at, created_at,
- updated_at, started_at, stopped_at, display_name, placement, adopted, forgotten, backend_choice, backend, hc_core_id`
+ updated_at, started_at, stopped_at, display_name, placement, adopted, forgotten, backend_choice, backend, hc_core_id, runner_version`
 
 func scanTeam(row scanner) (*Team, error) {
 	var t Team
@@ -28,7 +28,7 @@ func scanTeam(row scanner) (*Team, error) {
 		&state, &t.HerdrServer, &workspace, &t.HopBudget, &t.ReviewRounds,
 		&t.PerRecipient, &t.HeadlessTurns, &t.TurnTimeoutSeconds, &runnerState,
 		&pid, &pane, &runnerStarted, &heartbeat, &contact, &created, &updated,
-		&started, &stopped, &displayName, &t.Placement, &t.Adopted, &t.Forgotten, &t.BackendChoice, &t.Backend, &t.HCCoreID)
+		&started, &stopped, &displayName, &t.Placement, &t.Adopted, &t.Forgotten, &t.BackendChoice, &t.Backend, &t.HCCoreID, &t.Runner.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -117,14 +117,14 @@ func (tx *Tx) CreateTeam(t Team) error {
  id, name, pattern, spec_version, revision, run, state, herdr_server,
  herdr_workspace, hop_budget, review_rounds, per_recipient, headless_turns,
  turn_timeout_seconds, runner_state, runner_pid, runner_pane, runner_started_at,
- runner_heartbeat_at, last_app_contact_at, created_at, updated_at, started_at, stopped_at, display_name, placement, adopted, forgotten, backend_choice, backend, hc_core_id
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+ runner_heartbeat_at, last_app_contact_at, created_at, updated_at, started_at, stopped_at, display_name, placement, adopted, forgotten, backend_choice, backend, hc_core_id, runner_version
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.ID, t.Name, t.Pattern, t.SpecVersion, t.Revision, t.Run, t.State,
 		t.HerdrServer, dbPtr(t.HerdrWorkspace), t.HopBudget, t.ReviewRounds,
 		t.PerRecipient, t.HeadlessTurns, t.TurnTimeoutSeconds, t.Runner.State,
 		dbPtr(t.Runner.PID), dbPtr(t.Runner.Pane), dbTimePtr(t.Runner.StartedAt),
 		dbTimePtr(t.Runner.HeartbeatAt), dbTimePtr(t.LastAppContactAt), dbTime(t.CreatedAt),
-		dbTime(t.UpdatedAt), dbTimePtr(t.StartedAt), dbTimePtr(t.StoppedAt), dbPtr(t.DisplayName), t.Placement, t.Adopted, t.Forgotten, t.BackendChoice, dbPtr(t.Backend), dbPtr(t.HCCoreID))
+		dbTime(t.UpdatedAt), dbTimePtr(t.StartedAt), dbTimePtr(t.StoppedAt), dbPtr(t.DisplayName), t.Placement, t.Adopted, t.Forgotten, t.BackendChoice, dbPtr(t.Backend), dbPtr(t.HCCoreID), dbPtr(t.Runner.Version))
 	return err
 }
 
@@ -180,6 +180,9 @@ func (tx *Tx) UpdateTeam(id string, patch TeamPatch, at model.Time) error {
 	}
 	if patch.HCCoreID != nil {
 		add("hc_core_id", dbPtr(*patch.HCCoreID))
+	}
+	if patch.RunnerVersion != nil {
+		add("runner_version", dbPtr(*patch.RunnerVersion))
 	}
 	if patch.DisplayName != nil {
 		add("display_name", dbPtr(*patch.DisplayName))
@@ -275,12 +278,13 @@ func (tx *Tx) BumpTeamRun(id string, at model.Time) (int64, error) {
 	return run, nil
 }
 
-// Heartbeat records the runner's complete runtime record.
+// Heartbeat records the runner's complete runtime record, its version included.
+// Brokers before v0.1.5 never write runner_version (migration 5).
 func (tx *Tx) Heartbeat(teamID string, runner model.Runner, at model.Time) error {
 	result, err := tx.exec(`UPDATE teams SET runner_state = ?, runner_pid = ?, runner_pane = ?,
- runner_started_at = ?, runner_heartbeat_at = ?, updated_at = ? WHERE id = ?`,
+ runner_started_at = ?, runner_heartbeat_at = ?, runner_version = ?, updated_at = ? WHERE id = ?`,
 		runner.State, dbPtr(runner.PID), dbPtr(runner.Pane), dbTimePtr(runner.StartedAt),
-		dbTimePtr(runner.HeartbeatAt), dbTime(nowIfZero(at)), teamID)
+		dbTimePtr(runner.HeartbeatAt), dbPtr(runner.Version), dbTime(nowIfZero(at)), teamID)
 	if err != nil {
 		return err
 	}
