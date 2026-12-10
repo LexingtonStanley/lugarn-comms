@@ -150,6 +150,11 @@ func (l *integrationLifecycle) openHC(ctx context.Context, m model.Member, start
 	labels["lugarn.launch"] = launch.LaunchID
 	labels["herdr.space"] = space
 	labels["herdr.tab"] = tab
+	if starting.HerdrName != nil {
+		if e = l.i.freeHCName(ctx, c, t, m, *starting.HerdrName); e != nil {
+			return e
+		}
+	}
 	terminal, e := c.Run(ctx, hc.RunOptions{Argv: append([]string{binary}, args...), Cwd: launch.WorkDir, Env: l.i.hcEnvironment(env), Labels: labels, Name: starting.HerdrName})
 	if e != nil {
 		if hc.IsKind(e, "name_taken") {

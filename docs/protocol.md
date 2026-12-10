@@ -549,14 +549,34 @@ known limits:
 
 **Names.** A member's terminal name follows [Herdr names](#herdr-placement) rule:
 
-- the member name first, then `-2`, `-3` and so on, checked against the names of live
-  terminals on the core;
+- the member name first, then `-2`, `-3` and so on, checked against the names of every
+  terminal on the core, live or finished, except the team's own finished terminals;
 - hc refuses names shaped like an address (`t7`, `t1r`), so the broker treats those as
   taken;
-- the recorded name is reused at every later launch, and when a live terminal holds it,
-  the launch fails with `name_taken` (`details.name`).
+- the recorded name is reused at every later launch, so a member keeps its name across
+  stop and start.
 
-hc names are unique only among live terminals, so a finished terminal's name is free again.
+hc keeps names unique only among live terminals, but a finished terminal keeps its name
+until it's removed, and Herdr app shows it. So right before `terminal.run` the broker
+lists the core's terminals and looks at every one with the name the member is about to
+get (decision 99):
+
+- a live one fails the launch with `name_taken` (`details.name`);
+- a finished one the team launched itself (its record in this store, the labels and the
+  address still matching) is removed, and the name goes to the new terminal. `stop-team`
+  removes these anyway; one can be left by a stop that couldn't reach the core, or by
+  a member removed in an edit and added again with a new id;
+- the person's own terminal that this member was brought onto comms from is left as it is
+  (see below);
+- any other finished terminal fails the launch with `name_taken`. The broker never
+  removes a terminal it didn't launch.
+
+A `name_taken` at a launch fails that member's launch only: it's `stopped` with
+`launch_failed`, the `error` has code `name_taken` and `details.name`, and the runner
+carries on with the rest of the team (decision 100). The person frees the name (closes
+or renames the other terminal) and starts the member again. A terminal hc kept alive
+after its program was lost (`keep`, as Herdr app sets it) is now a shell the person may
+be using, so the broker treats it as live and someone else's.
 
 **Status.** The runner keeps one `events.subscribe` connection, filtered on its
 `lugarn.home` and `lugarn.team` labels. It applies the snapshot and then each event in `seq`
@@ -610,9 +630,10 @@ Every value is validated as a harness session id before it's used, as on `herdr`
 confirms `finished`, and launches the member as a managed terminal. On `tabs`, the new
 terminal gets the adopted space and the old terminal's `herdr.tab`, so it lands back in its
 tab when Herdr app still has it; on `workspaces`, a new space. It takes the old terminal's
-name when it had one, which is free once the old one has finished. Otherwise it gets the
+name when it had one, which hc frees once the old one has finished. Otherwise it gets the
 member's name by the rule above. The old terminal is never removed: it belongs to the
-person.
+person. It's the one terminal the broker lets share a name with a new one: both are this
+member, and the old one keeps the person's conversation until they close it.
 
 **Stopping and forgetting.** `stop-team` kills and removes the team's managed terminals
 and its runner, and leaves external members alone. `forget-team` kills and removes only the
@@ -823,7 +844,9 @@ state always `running`, no lease, no harness.
 worktree preparation, harness/binary resolution and workdir checks, or when `spawn` inserts
 it. If those checks fail for a stopped member's launch, it emits `member.state_changed`
 `stopped → starting`, then `starting → stopped` with `reason: launch_failed` and the failure
-in `error`. Only the runner moves a member to `running`.
+in `error`. Only the runner moves a member to `running`. A launch failure is the member's,
+not the team's: the runner records it and carries on, including when the error is
+`harness_unavailable` or `name_taken` (decision 100).
 
 **How a member becomes stopped:**
 
@@ -2717,3 +2740,32 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     own version. It's normally the runner's build, but a runner that takes over a team
     with a stale heartbeat runs whatever binary started it, and only the runner itself
     knows what it is.
+99. **A member's hc terminal name is its own, finished terminals included.** hc names are
+    unique among live terminals only. A finished terminal keeps its name until it's
+    removed, and Herdr app lists it, so a second terminal with the name reads as a
+    duplicate; Flare saw `manager-2` and `worker-1-2` next to the first run's finished
+    `manager` and `worker-1` (round 52, v0.1.3). The broker now checks every terminal on
+    the core, live or finished, right before `terminal.run`. It removes the team's own
+    finished terminals with the name, which `stop-team` would have removed anyway, so
+    the name moves to the new terminal and stays stable across stop and start. A new name
+    skips any other terminal's name, finished or not. A recorded name held by someone
+    else's terminal fails with `name_taken`, as a live one always has. Bringing a member
+    onto comms is the one exception: the managed terminal takes the name of the person's
+    old terminal, which has finished and stays theirs. Rejected: removing any finished
+    terminal with the name. The broker doesn't remove what it didn't launch. Herdr 0.9
+    needs nothing: `herdr agent list` shows every agent the server has, `reserveAgentName`
+    already counts all of them, and a 0.9 agent leaves the list when its pane closes, so
+    there's no finished agent holding a name. Not reproduced: on v0.1.4, stop and start
+    kept `manager` and `worker-1` on a private core, with and without `keep`, after a
+    member exited and after a wake, because the recorded name is reused and stop removes
+    the terminals. Before this change a `-2` needed a member with no recorded name (a new
+    id) whose name was reserved by another member on the same server or held by a live
+    terminal; which of those round 52 hit is still open.
+100. **`name_taken` at a launch fails the member, not the runner.** A runner starting or
+    waking members swallowed `launch_failed` and `harness_unavailable` and exited on any
+    other error. `name_taken` reached it from an hc or Herdr launch, so one member whose
+    name was held stopped the whole team, and left the members it was launching at that
+    moment half-started (a live terminal with no runner). Seen on a private core: a
+    member's program killed under `keep` left a shell holding its name, and the next start
+    exited the runner with code 26. The member is still `stopped` with `launch_failed` and
+    the `name_taken` error, as before; the rest of the team runs.

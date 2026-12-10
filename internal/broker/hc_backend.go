@@ -142,10 +142,25 @@ func (i *Integration) reserveHCName(tx *store.Tx, t *store.Team, m model.Member,
 	if e != nil {
 		return "", e
 	}
+	records, e := tx.HCTerminals(t.ID)
+	if e != nil {
+		return "", e
+	}
+	core := ""
+	if t.HCCoreID != nil {
+		core = *t.HCCoreID
+	}
 	for _, v := range terminals {
-		if v.State == "live" && v.Name != nil {
-			names[*v.Name] = true
+		if v.Name == nil {
+			continue
 		}
+		// A finished terminal keeps its name until it's removed (decision 99).
+		// The team's own are removed before the launch (freeHCName), so only
+		// they leave their name free here.
+		if _, ours := hcManagedRecord(records, core, v.Address); ours && v.State == "finished" {
+			continue
+		}
+		names[*v.Name] = true
 	}
 	for n := 1; n <= len(names)+3; n++ {
 		name := herdr.CandidateName(m.Name, n)
@@ -154,6 +169,83 @@ func (i *Integration) reserveHCName(tx *store.Tx, t *store.Team, m model.Member,
 		}
 	}
 	return "", model.NewError(model.ErrorNameTaken, "no free hc terminal name").WithDetail("name", m.Name)
+}
+
+// hcManagedRecord finds the team's record of a terminal it launched itself.
+func hcManagedRecord(records []store.HCTerminal, core, address string) (store.HCTerminal, bool) {
+	for _, r := range records {
+		if !r.External && core != "" && r.Core == core && r.Address == address {
+			return r, true
+		}
+	}
+	return store.HCTerminal{}, false
+}
+
+// freeHCName runs right before terminal.run, so that no other terminal on the
+// core has the name the member's terminal is about to get. hc keeps names
+// unique among live terminals only, but a finished terminal keeps its name
+// until it's removed, and Herdr app shows both (decision 99). The team's own
+// finished terminals are removed: stop-team would have removed them anyway.
+// Bringing a member onto comms leaves the person's old terminal, which has
+// finished, and the managed terminal takes its name. Any other terminal
+// holding the name fails the launch with name_taken; nothing of anyone
+// else's is touched.
+func (i *Integration) freeHCName(ctx context.Context, c *hc.Client, t store.Team, m model.Member, name string) error {
+	terminals, e := c.List(ctx, nil)
+	if e != nil {
+		return e
+	}
+	var records []store.HCTerminal
+	if e = i.b.db.Read(ctx, func(tx *store.Tx) error { var e error; records, e = tx.HCTerminals(t.ID); return e }); e != nil {
+		return e
+	}
+	core := c.Hello.Core.ID
+	taken := func(state string) error {
+		return model.NewError(model.ErrorNameTaken, "hc name is held by a "+state+" terminal").WithDetail("name", name)
+	}
+	for _, v := range terminals {
+		if v.Name == nil || *v.Name != name {
+			continue
+		}
+		if v.State != "finished" {
+			return taken("live")
+		}
+		if hcPersonsOld(records, core, m.ID, v.Address) {
+			continue
+		}
+		r, ours := hcManagedRecord(records, core, v.Address)
+		if !ours {
+			return taken("finished")
+		}
+		current, e := i.hcOwned(ctx, c, r, false)
+		if hc.IsGone(e) {
+			continue
+		}
+		if e != nil && model.AsError(e).Code == model.ErrorLeaseConflict {
+			return taken("finished")
+		}
+		if e != nil {
+			return e
+		}
+		if current.State != "finished" {
+			return taken("live")
+		}
+		if e = c.Remove(ctx, r.Address); e != nil && !hc.IsGone(e) {
+			return e
+		}
+	}
+	return nil
+}
+
+// hcPersonsOld is the person's own terminal that this member was brought onto
+// comms from. It's never removed, and its name passes to the managed terminal.
+func hcPersonsOld(records []store.HCTerminal, core, member, address string) bool {
+	for _, r := range records {
+		if r.External && r.Core == core && r.Address == address && r.Member != nil && *r.Member == member {
+			return true
+		}
+	}
+	return false
 }
 func (i *Integration) hcRecord(ctx context.Context, m model.Member) (store.HCTerminal, error) {
 	var records []store.HCTerminal

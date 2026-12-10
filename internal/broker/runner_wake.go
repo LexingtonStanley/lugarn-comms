@@ -83,7 +83,7 @@ func (r *Runner) wakeMember(ctx context.Context, m model.Member) error {
 	} else {
 		e = r.openPane(ctx, m, model.LeaseCauseWake)
 	}
-	if e != nil && (model.AsError(e).Code == model.ErrorLaunchFailed || model.AsError(e).Code == model.ErrorHarnessUnavailable) {
+	if memberLaunchError(e) {
 		return nil
 	}
 	return e
