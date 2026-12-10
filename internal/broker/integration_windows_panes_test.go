@@ -114,6 +114,18 @@ func configureWindowsPaneMember(t *testing.T, b *Broker, m *model.Member) {
 		if e := tx.UpdateMember(m.ID, store.MemberPatch{Harness: ptr(ptr(model.HarnessClaude))}, b.now()); e != nil {
 			return e
 		}
+		// A briefed Claude session, as its headless turns would leave it, so
+		// opening the pane converts it without a brief-only turn first.
+		session := "00000000-0000-4000-8000-0000000000c1"
+		if e := tx.InsertMemberSession(store.MemberSessionRecord{MemberID: m.ID, Ordinal: 1, SessionID: session, Harness: model.HarnessClaude, Source: model.SessionSourceAssigned, Seal: "7KQ2M9XA", FirstSeenAt: b.now()}); e != nil {
+			return e
+		}
+		if e := tx.MarkSessionBriefed(m.ID, 1, b.now()); e != nil {
+			return e
+		}
+		if e := tx.SetMemberSession(m.ID, &session, b.now()); e != nil {
+			return e
+		}
 		current, e := tx.GetMember(m.ID)
 		if e == nil {
 			*m = *current

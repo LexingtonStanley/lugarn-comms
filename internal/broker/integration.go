@@ -147,6 +147,9 @@ type fixedHarnessBinary string
 func (b fixedHarnessBinary) Binary(model.Harness) (string, error) { return string(b), nil }
 func (a *harnessAdapter) launch(ctx context.Context, d TurnLaunch) (harness.Launch, error) {
 	l := harness.Launch{Pane: d.Mode == model.ModePane, PointerHome: a.home, Harness: d.Harness, Profile: d.Profile, WorkDir: d.Workdir, StateDir: d.StateDir, LaunchID: d.LaunchID, MemberID: d.MemberID, Binary: a.binary, Model: a.models[d.Harness], ExtraEnv: map[string]string{"LUGARN_COMMS_HOME": a.state}}
+	if d.Model != "" {
+		l.Model = d.Model // the spec's members[].model wins over host configuration
+	}
 	for k, v := range a.extra {
 		l.ExtraEnv[k] = v
 	}

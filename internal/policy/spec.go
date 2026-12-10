@@ -138,6 +138,9 @@ func ApplyDefaults(spec model.TeamSpec) model.TeamSpec {
 		if m.Task != nil {
 			c.Task = ptr(*m.Task)
 		}
+		if m.Model != nil {
+			c.Model = ptr(*m.Model)
+		}
 		c.Host = nil
 		if m.Spawn != nil {
 			s := ResolveSpawn(m.Spawn)
@@ -329,6 +332,9 @@ func checkSpecValues(errs *fieldErrors, spec model.TeamSpec) {
 		}
 		if !m.Harness.Valid() {
 			errs.add(p+"/harness", "must be one of %v", model.Harness("").Values())
+		}
+		if m.Model != nil && model.ValidateModel(*m.Model) != nil {
+			errs.add(p+"/model", "must be 1 to 128 of A-Z, a-z, 0-9 and ._:/@+[]-, starting with a letter or digit")
 		}
 		if n := utf8.RuneCountInString(m.Folder); n < 1 || n > 4096 {
 			errs.add(p+"/folder", "must be 1 to 4096 characters")

@@ -166,7 +166,7 @@ func (r *Runner) launchHeadless(ctx context.Context, m model.Member, cause model
 	if e != nil {
 		return nil, e
 	}
-	desc := TurnLaunch{Harness: *m.Harness, Profile: *m.Profile, Workdir: *m.Workdir, StateDir: r.b.opts.StateDir, LaunchID: id, MemberID: m.ID, Binary: binary, Session: starting.Session, NewSession: newSession}
+	desc := TurnLaunch{Harness: *m.Harness, Profile: *m.Profile, Workdir: *m.Workdir, StateDir: r.b.opts.StateDir, LaunchID: id, MemberID: m.ID, Binary: binary, Session: starting.Session, NewSession: newSession, Model: memberModel(m)}
 	if e = statedir.Ensure(r.b.opts.StateDir); e == nil {
 		e = statedir.WriteSecret(filepath.Join(r.b.opts.StateDir, "launch", id+".token"), []byte(token+"\n"))
 	}

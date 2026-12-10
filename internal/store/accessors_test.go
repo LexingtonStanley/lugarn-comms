@@ -77,11 +77,28 @@ func TestTeamAndMemberAccessors(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if stored.Brief == nil || *stored.Brief != "brief" {
+		if stored.Brief == nil || *stored.Brief != "brief" || stored.Member.Model != nil {
 			t.Fatalf("stored member = %#v", stored)
 		}
 		return nil
 	})
+	// members.model (migration 4): absent is the harness default, and a patch
+	// sets and clears it.
+	for _, want := range []*string{ptr("opus[1m]"), nil} {
+		writeTest(t, s, func(tx *Tx) error {
+			return tx.UpdateMember(id(2), MemberPatch{Model: &want}, testTime())
+		})
+		readTest(t, s, func(tx *Tx) error {
+			m, err := tx.GetMember(id(2))
+			if err != nil {
+				return err
+			}
+			if (want == nil) != (m.Model == nil) || want != nil && *m.Model != *want {
+				t.Fatalf("model = %v, want %v", m.Model, want)
+			}
+			return nil
+		})
+	}
 
 	writeTest(t, s, func(tx *Tx) error {
 		if err := tx.UpdateTeam("team", TeamPatch{Name: ptr("team-two"), HopBudget: ptr(int64(20))}, testTime()); err != nil {

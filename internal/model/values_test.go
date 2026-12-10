@@ -165,6 +165,8 @@ func TestNameValidators(t *testing.T) {
 		{"OpaqueID", ValidateOpaqueID, []string{"a", "A_9-z", strings.Repeat("x", 64)}, []string{"", strings.Repeat("x", 65), "a.b", "a b", "é", "a\n"}},
 		{"TeamName", ValidateTeamName, []string{"a", "0", "team-1", strings.Repeat("a", 48)}, []string{"", "-team", "Team", "team_x", strings.Repeat("a", 49), "é", "a\n"}},
 		{"MemberName", ValidateMemberName, []string{"a", "a-1", "human", "all", strings.Repeat("a", 32)}, []string{"", "0a", "-a", "A", "a_b", "é", strings.Repeat("a", 33), "a\n"}},
+		{"Model", ValidateModel, []string{"sonnet", "opus[1m]", "gpt-5.5", "minimax-coding-plan/MiniMax-M4", "sonnet:high", "claude-opus@20250514", "a+b", "0", "a" + strings.Repeat("x", 127)},
+			[]string{"", "-m", "--model", "[1m]", "a b", "a\n", "a'b", "a\"b", "$(x)", "a;b", "a=b", "a#b", "é", "a" + strings.Repeat("x", 128)}},
 		{"AgentName", ValidateAgentName, []string{"a", "human-a", "all-workers", strings.Repeat("a", 32)}, []string{"", "human", "all", "0a", "-a", "A", "a_b", "é", strings.Repeat("a", 33)}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

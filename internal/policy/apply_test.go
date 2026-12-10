@@ -233,7 +233,21 @@ func TestPlanApplyNextLaunch(t *testing.T) {
 	equal(t, "next_launch", [2]any{w.Code, *w.Member}, [2]any{model.WarningCodeNextLaunch, "m-writer"})
 	equal(t, "message", w.Message, "writer is running: its profile from workspace to bypass and its mode from pane to headless apply from its next launch")
 
+	// A model change is a next-launch change too, named in the same warning.
+	spec = baseSpec()
+	spec.Members[0].Model = ptr("opus[1m]")
+	plan, err = PlanApply(ApplyInput{Spec: spec, IfRevision: 4, Facts: SpecFacts{Current: existingTeam(model.TeamStateRunning)}}, gitHost())
+	requireNoError(t, err)
+	equal(t, "model changed", plan.Changed, []MemberChange{{ID: "m-writer", Name: "writer", Fields: []string{"model"}, NextLaunch: true}})
+	equal(t, "model message", plan.Warnings[len(plan.Warnings)-1].Message, "writer is running: its model from the harness default to opus[1m] apply from its next launch")
+	cur = existingTeam(model.TeamStateRunning)
+	cur.Spec.Members[0].Model = ptr("opus[1m]")
+	plan, err = PlanApply(ApplyInput{Spec: spec, IfRevision: 4, Facts: SpecFacts{Current: cur}}, gitHost())
+	requireNoError(t, err)
+	equal(t, "unchanged model", len(plan.Changed), 0)
+
 	// A starting member's launch is already under way: next launch too.
+	cur = existingTeam(model.TeamStateRunning)
 	cur.Members[1].State = model.MemberStateStarting
 	plan, _ = PlanApply(ApplyInput{Spec: spec, IfRevision: 4, Facts: SpecFacts{Current: cur}}, gitHost())
 	equal(t, "starting", plan.Changed[0].NextLaunch, true)

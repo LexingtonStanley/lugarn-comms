@@ -81,6 +81,7 @@ type MemberParams struct {
 	WorktreeID *string
 	Brief      *string
 	Task       *string
+	Model      *string
 	State      model.MemberState
 	StopReason *model.StopReason
 	Activity   *model.Activity
@@ -123,6 +124,7 @@ type MemberPatch struct {
 	WorktreeID     **string
 	Brief          **string
 	Task           **string
+	Model          **string
 	LastDriver     **model.Mode
 	HerdrAgent     **string
 	HerdrWorkspace **string

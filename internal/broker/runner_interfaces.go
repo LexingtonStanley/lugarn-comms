@@ -11,6 +11,8 @@ import (
 // TurnLaunch describes one headless launch. Session is an existing session to
 // resume, or a broker-assigned UUID for Claude when NewSession is true. Drivers
 // must use per-launch configuration and send the prompt on stdin, never argv.
+// Model is the member's validated model selector, empty for the harness default;
+// like the profile, it is fixed for the launch's life.
 type TurnLaunch struct {
 	Harness                                       model.Harness
 	Profile                                       model.Profile
@@ -18,6 +20,16 @@ type TurnLaunch struct {
 	Session                                       *string
 	NewSession                                    bool
 	Mode                                          model.Mode
+	Model                                         string `json:",omitempty"`
+}
+
+// memberModel is the model a launch passes: the member's own, else empty for
+// the host's configured or the harness's default.
+func memberModel(m model.Member) string {
+	if m.Model == nil {
+		return ""
+	}
+	return *m.Model
 }
 
 // TurnAcknowledgement reports the harness's acknowledgement and optional session

@@ -78,7 +78,8 @@ root alongside `LICENSE.md`, `NOTICE` and `README.md`. `SHA256SUMS` is published
 
 Codex and OpenCode report their ids, so a member on either always runs its first turn
 headless, even when its home mode is `pane`; for a pane member that turn carries the brief
-alone ([A session before a pane](#a-session-before-a-pane)).
+alone ([A session before a pane](#a-session-before-a-pane)). A pane-mode Claude member runs
+the same brief-only turn under its assigned id, so its pane opens briefed.
 
 **Host.** The multi-machine programme will need to say which host a member runs on. v1
 reserves `host` on the member (record, spec and store) and requires it to be `null`. Nothing
@@ -191,7 +192,7 @@ The app owns the spec and pushes all of it with `apply-team`. Schema:
 | `hop_budget`           | 16      | 1–1000    | Agent-originated messages in a row before deliveries pause; also the Continue step |
 | `review_rounds`        | 3       | 1–100     | Reviews per writer–reviewer pair before escalation; also its Continue step       |
 | `per_recipient`        | 1       | 1 only    | Deliveries or turns in flight per recipient. A session has one driver.           |
-| `headless_turns`       | 3       | 1–24      | Headless turns running at once in the team                                       |
+| `headless_turns`       | 3       | 1–24      | Headless turns running at once in the team. A brief-only turn before a pane may go over it. |
 | `turn_timeout_seconds` | 1800    | 60–86400  | A headless turn is cancelled after this long, status `timed_out`                 |
 
 **Members**
@@ -202,6 +203,7 @@ The app owns the spec and pushes all of it with `apply-team`. Schema:
 | `name`     | `AgentName`    | Not `human` or `all`.                                                                          |
 | `role`     | `Role`         | `writer` and `reviewer` drive round counting. A Codex `reviewer` runs in Codex's review mode.  |
 | `harness`  | `Harness`      |                                                                                                |
+| `model`    | `ModelSelector`| Optional, `^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,127}$`. The model the harness runs ([Launch flags](#launch-flags)). Absent: the harness's own default. Changes apply from the member's next launch (`next_launch`). Send it only to a broker with `hello`'s `member-model` capability (v0.1.4 and later); older brokers refuse it. |
 | `folder`   | `Path`         | Absolute.                                                                                      |
 | `worktree` | boolean        | Default `false`. `true`: run in a new git worktree of `folder`.                                |
 | `profile`  | `Profile`      | `read-only`, `workspace` or `bypass`. C0 maps each to each harness's flags.                    |
@@ -241,7 +243,10 @@ Spawned workers have no spawn settings: no nesting in v1.
 
 A brief is a template. It opens the first delivery into each session that hasn't had it: the
 first prompt of a fresh session, and again after a Claude `/clear` gives the member a new
-session (which also gets a new seal). Ahead of the brief the broker puts one fixed preamble
+session (which also gets a new seal). Every member gets its brief when its session starts,
+task or not: a headless member in its first turn, a pane member on Claude, Codex or OpenCode
+in a brief-only turn before its pane ([A session before a pane](#a-session-before-a-pane)),
+and pi in its launch's first prompt ([Launch flags](#launch-flags)). Ahead of the brief the broker puts one fixed preamble
 line, with the session's seal:
 
 ```
@@ -691,9 +696,10 @@ The runner then launches every spec member concurrently in its home mode
 ([Leases](#leases-and-launches)). Each member's own events are ordered; the relative order
 of different members' events in one start is not fixed.
 Pane members get a pane and `herdr agent start`; headless members get a headless lease and no
-process until they have something to do. A pane-mode member on Codex or OpenCode first runs
-one headless turn with its brief alone, and gets its task in the pane
-([A session before a pane](#a-session-before-a-pane)).
+process until they have something to do. A pane-mode member on Claude, Codex or OpenCode first
+runs one headless turn with its brief alone, and gets its task in the pane
+([A session before a pane](#a-session-before-a-pane)). A pi member's pane launch carries its
+brief.
 
 ### stop-team
 
@@ -727,6 +733,7 @@ stopping, the runner dying and the spawner forgetting the member. Rows are never
 | `origin`         | `spec`, `spawn`, or `implicit` (`human`)                                                |
 | `spawned_by`     | `{ id, name }` of the spawner, or null                                                  |
 | `harness`, `profile` |                                                                                     |
+| `model`          | Present only when the spec sets one (spawned members have none)                         |
 | `mode`           | The home mode, from the spec or the spawn                                               |
 | `folder`         | The configured folder (for a spawned worker, the spawner's workdir)                      |
 | `worktree`       | `{ path, branch }` if it runs in a worktree, else null                                  |
@@ -811,7 +818,7 @@ conditional on it, so work started under an older generation can't land.
 | `none`     | last driver| a wake: a message that may wake a stopped member                         | runner       | `wake`            |
 | `none`     | `pane`     | open-terminal on a stopped member of a running team                      | runner       | `open_terminal`   |
 | `headless` | `pane`     | open-terminal                                                            | runner       | `open_terminal`   |
-| `headless` | `pane`     | the first headless turn of a pane-mode Codex or OpenCode member ends     | runner       | `start`           |
+| `headless` | `pane`     | the brief-only headless turn of a pane-mode Claude, Codex or OpenCode member ends | runner | `start`        |
 | `pane`     | `headless` | return-headless                                                          | runner       | `return_headless` |
 | `pane`     | `headless` | a home-mode `headless` member's pane exits or vanishes                   | runner       | `pane_exit`       |
 | `pane`     | `none`     | a home-mode `pane` member's pane exits (`exited`) or vanishes (`died`)   | runner       | `pane_exit` / `died` |
@@ -842,7 +849,23 @@ This covers a pane-mode member at a fresh start or a spawn, and an open-terminal
 that would give such a member its first pane before it has ever run. A headless-mode member
 needs nothing special: its ordinary first turn carries the brief and whatever is queued.
 
-Claude picks its id up front (`--session-id`), so it launches straight into its pane.
+**Claude** picks its id up front (`--session-id`), so it doesn't need the turn to learn it.
+It runs the turn anyway, under that id, so that its session has its brief whether or not a
+task is queued (decision 93). Before v0.1.4 it launched straight into its pane and its brief
+waited for the first delivery, so a member with no task, typed to directly in its pane, never
+knew it had a team (FlareTerminal #331). The pane then resumes the session (`--resume`) and
+shows the brief and the ready reply. The turn also runs for a Claude session the broker
+assigned that was never briefed, as a v0.1.3 pane with no task left it, resuming it
+headless. A session a `/clear` started (`pointer`) is still re-briefed by its next delivery.
+
+**pi** can't run headless. Its pane launch passes `@<state>/launch/<launch id>/brief.md`,
+a private file holding the same prompt (preamble, brief, wait-for-your-task line), which pi
+reads into its first prompt. The launch is marked briefed (decision 79), so its first
+delivery doesn't repeat the brief. Only the broker-made path is in argv
+([Untrusted text](#untrusted-text), item 3).
+
+A brief-only turn doesn't wait for a `headless_turns` slot: it stands in for a pane the
+person is waiting to see, and ends after one short reply (decision 94).
 
 **Why not Herdr's `agent_session`.** Herdr's agent records carry the harness's session id
 (`agent_session`) only through the hooks `herdr integration install` writes into the person's
@@ -1149,7 +1172,11 @@ it on the turn record until the id arrives, then stores it with the session.
 What the C2c drivers pass. **Verified headless only**, on lexbox on 2026-10-26, with Claude
 2.1.310, Codex 0.164.0 and OpenCode 2.1.4 (commands and output in FlareTerminal
 `docs/comms/spikes-c0.md`). The same flags in the interactive UIs that panes run, OpenCode
-1.x, macOS and Windows are verified in C2c.
+1.x, macOS and Windows are verified in C2c. Rechecked for v0.1.4 on lexbox on 2026-12-10
+against Codex 0.174.0's `--help` for the top level, `exec`, `exec resume` and `resume`, and
+with `--strict-config` dry runs: every flag parses, every `-c` key is known, and the turn
+records the chosen sandbox and model. A real Codex model turn on 0.174 is still to be run
+(decision 92).
 
 `<comms tools>` is all six tools:
 `mcp__lugarn__send,mcp__lugarn__reply,mcp__lugarn__inbox,mcp__lugarn__team,mcp__lugarn__spawn,mcp__lugarn__stop`.
@@ -1167,6 +1194,7 @@ What the C2c drivers pass. **Verified headless only**, on lexbox on 2026-10-26, 
 | Pane                | `claude --resume <uuid>`, or `--session-id <uuid>` for a new session                            | `codex --no-daemon -c check_for_update_on_startup=false resume <id>`                           | `opencode --session <id>`                                                                         |
 | Prompt              | stdin                                                                                           | stdin                                                                                          | stdin                                                                                             |
 | Acknowledgement     | the init event                                                                                  | `thread.started`                                                                               | the first event, `step_start`, carrying `"sessionID"`                                             |
+| Model (`members[].model`) | `--model <model>`                                                                         | `--model <model>`, ahead of `exec` or `resume`                                                 | `--model <model>` headless and on 1.x; on a 2.x pane, `model` in the per-launch config            |
 
 Drivers add the event-output flags the reference MCPs in `claude_sdk_term` use. Every
 harness, headless or in a pane, runs by the absolute path the broker resolved at launch,
@@ -1215,7 +1243,8 @@ Notes:
   before the first delivery of each pane generation. The fixed title
   `Working directory · resume` fails and closes the launch; no choice is sent.
 - **pi** gets no MCP registration; the brief points it at the CLI, and its identity travels in
-  the environment. Since its v1 session ID is null, the provenance seal and briefing bit
+  the environment. Its pane is `pi [--model <model>] @<state>/launch/<launch id>/brief.md`: the
+  launch's brief file is its first prompt ([A session before a pane](#a-session-before-a-pane)). Since its v1 session ID is null, the provenance seal and briefing bit
   are durable launch fields. A new launch re-briefs it; a runner restart keeps the seal.
 
 ### The person's `PATH`
@@ -1281,8 +1310,10 @@ re-parses:
    `herdr` client's argv while it runs, so other users on the host can read it with `ps` or in
    `/proc/<pid>/cmdline` (unless `/proc` has `hidepid`). That's fine on a single-user host.
 3. **Pane launches** pass fixed arguments only: harness flags, broker-made paths and session
-   ids that match their pattern. The brief and the task arrive afterwards as the first
-   delivery, never in `herdr agent start … -- <args>`: Herdr types that command line into the
+   ids that match their pattern, and the member's `model`, which matches `ModelSelector`. The
+   brief reaches a pane session through a brief-only headless turn on stdin, or for pi through
+   a private launch file whose path alone is in argv; the task arrives afterwards as the first
+   delivery. Neither is ever in `herdr agent start … -- <args>`: Herdr types that command line into the
    pane's shell, on Linux and macOS as well as in PowerShell on Windows (C2b).
 
    **The harness runs by the broker's absolute path, never by a name the person's shell
@@ -1578,7 +1609,8 @@ Result:
 - `capabilities`: feature flags. Known: `spawn`, `watch`, `open-terminal`, `return-headless`,
   `start-herdr`, `resolve-delivery`, `hold`, `worktrees`, `herdr-names`, `herdr-placement`,
   `adopt-team`, `bring-onto-comms`, `forget-team`, `hc` (this broker drives herdr-core;
-  see [Herdr backends](#herdr-backends)). Clients ignore unknown flags;
+  see [Herdr backends](#herdr-backends)), `member-model` (the spec takes `members[].model`;
+  v0.1.4). Clients ignore unknown flags;
 - `host`: `id`, `os`, `arch`, `hostname`, `state_dir`, and `logind`: on Linux with
   systemd-logind, `kill_user_processes` (logind's `KillUserProcesses`) and `linger` (the
   user's `Linger`); null elsewhere or when `loginctl` can't say. With `kill_user_processes`
@@ -2089,8 +2121,10 @@ show `message` for an unknown reason or cause. Some errors carry neither field.
 - **Store:** `schema_migrations`. A binary migrates an older store forward when it opens it.
   A store newer than the binary knows (a downgrade) is refused with `unsupported_version`,
   `details.store` and `details.supported`, and left untouched.
-- **Harnesses:** each driver pins the versions it was tested against and refuses others with
-  `harness_unavailable` (`unsupported_version`). OpenCode 1.x and 2.x are both supported.
+- **Harnesses:** each driver has a floor: the oldest version its flags were checked against.
+  Claude is supported from 2.1 and Codex from 0.163, within their current major; OpenCode 1.x
+  and 2.x are both supported. Older versions, prereleases and a new major are refused with
+  `harness_unavailable` (`unsupported_version`). A newer minor is allowed (decision 92).
 - **The app** pins a broker version and its sha256, calls `hello` after install and on each
   connection, and refuses to drive a broker whose `broker.protocols` doesn't include its own.
 
@@ -2108,7 +2142,7 @@ one transaction and records itself in `schema_migrations`.
 | `meta`            | `host_id`                                                                                  |
 | `teams`           | the team, its limits, state, run, revision and runner heartbeat; its backend choice, resolved backend and hc core id (migration 3) |
 | `external_members` | read-only Herdr bindings for members not yet on comms |
-| `members`         | every member, `human` included; never deleted                                              |
+| `members`         | every member, `human` included; never deleted. Its `model` (migration 4)                   |
 | `worktrees`       | every worktree the broker created, with `removed_at` once `remove-worktrees` removes it     |
 | `holds`           | the person's hold per member                                                               |
 | `spawn_settings`  | spec members' spawn settings                                                               |
@@ -2526,3 +2560,68 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     0.171.0, and a 0.9 pane hits the same dialog. `-c check_for_update_on_startup=false`
     (pane launches only; `exec` never asks) lets it start idle, verified on lexbox. Updating
     Codex stays the person's job.
+
+**Team start and models, FlareTerminal #331 (v0.1.4)**
+
+92. **Harness versions have floors, not ceilings.** Claude is supported from 2.1 and Codex
+    from 0.163, each within its current major. v0.1.3 allowed Codex 0.163–0.164 only, so
+    0.172 and 0.174 showed as unsupported on conair and lexbox, and Claude 2.2 would have
+    too. A newer minor is allowed rather than blocked: the broker checks each release's
+    flags and config keys before a tag (0.174 for this one), and a launch that a changed
+    flag breaks fails with the harness's own message, which the turn's `error` or the
+    `launch_failed` event carries. Blocking every untested minor turned a team off for
+    weeks over flags that hadn't changed. A new major, a prerelease or an older version is
+    still `unsupported_version`. Rejected: a warning issue for untested minors, which would
+    add an enum value and make the app explain a risk the person can't act on. **Open:** a
+    real Codex 0.174 model turn (headless and in a pane) is still to be run; the check so
+    far is its CLI surface and `--strict-config` dry runs. 0.174's `exec` records the
+    approval policy as `on-request` under `read-only` and `workspace-write`, where 0.164's
+    was `never`. The comms tools are approved per tool, so they're unaffected, but that real
+    turn should confirm a shell command under `read-only` is refused rather than left
+    waiting for an answer.
+93. **Changes decision 53: every member's first session carries its brief.** A pane-mode
+    Claude member runs the same brief-only headless turn as Codex and OpenCode, under its
+    assigned id, then resumes that session in its pane. pi, which can't run headless, gets
+    the same prompt through a private launch file named in its argv
+    (`@<state>/launch/<id>/brief.md`), and its launch is marked briefed. Before, a Claude or
+    pi pane's brief waited for its first delivery, so with no task it never came: Lex typed a
+    job into a Claude manager's pane, and it worked alone without its team. Rejected:
+    - **The brief as Claude's initial prompt in argv.** Herdr types a pane's argv into a
+      shell, and a brief is up to 65,536 code points of text that agents can write; that's
+      what [Untrusted text](#untrusted-text) item 3 rules out.
+    - **`--append-system-prompt`** (or `-file`). It would survive `/clear` and compaction,
+      but the brief's preamble names the session's seal, and a `/clear` makes a new session
+      with a new seal while the system prompt keeps the old one, so two seals would be in
+      play. Its roster is also a snapshot that the system prompt would repeat on every
+      resume. And it isn't a turn, so the pane wouldn't open on the ready reply that shows
+      the person the member is set up. **Open:** a short fixed system-prompt line ("you are
+      a member of a Lugarn team; call `team()`"), with no seal and no roster, could add that
+      survival without those problems. Not in v0.1.4.
+    The cost is one short headless turn before a Claude pane appears, as Codex and OpenCode
+    already pay.
+94. **A brief-only turn isn't held to `headless_turns`.** Decision 93 makes these turns more
+    common, and each stands in for a pane the person is waiting to see. Under the cap, a
+    Claude manager started beside three headless workers with tasks would lose the race for
+    a slot: before v0.1.4 that failed its launch (`lease_conflict`), and waiting instead
+    would hold its pane back for up to the workers' turn timeout. A brief-only turn ends
+    after one short reply, and there's at most one per pane member. Rejected: waiting for a
+    slot, for that reason. **Open:** whether Nova would rather bound the excess (say, one
+    brief-only turn over the cap at a time).
+95. **A model per member.** `members[].model` is optional; absent is the harness's default.
+    The pattern, `^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,127}$`, takes every harness's names
+    and aliases (`opus[1m]`, `gpt-5.5`, `minimax-coding-plan/MiniMax-M4`, `sonnet:high` for
+    pi) and nothing a shell or a flag parser would read differently: it can't start with
+    `-`, and has no space, quote or `$`. It goes into argv as one element, or into OpenCode
+    2.x's per-launch config, since its TUI refuses `--model`. Like the profile, a change
+    applies from the member's next launch (`next_launch`) and is fixed in the launch
+    description. It wins over the host's `LUGARN_COMMS_MODEL_*` settings. Spawned workers
+    have none: `spawn` has no model argument in v1. The broker doesn't check that the
+    harness knows the model: only the harness can say, and an unknown one fails the launch
+    with its message.
+96. **What's new on the wire.** `MemberSpec.model` and `Member.model` (present only when
+    set), and the `ModelSelector` definition. The `member-model` capability tells the app
+    the broker accepts `model`; brokers before v0.1.4 refuse it as an unknown field
+    (`invalid_request`), so the app sends it only when `hello.capabilities` lists
+    `member-model`. Store migration 4 adds `members.model`. No new error codes, enums or
+    request kinds. Decisions 93 and 94 change no wire shape: the brief-only turn is an
+    ordinary `turn.started`/`turn.finished` pair with no consumed messages, as for Codex.

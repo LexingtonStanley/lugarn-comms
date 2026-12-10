@@ -858,6 +858,10 @@
         "herdr_name": {
           "$ref": "#/$defs/HerdrAgentName"
         },
+        "model": {
+          "description": "The spec's members[].model, present only when set. Absent: the harness's own default.",
+          "$ref": "#/$defs/ModelSelector"
+        },
         "external": {
           "$ref": "#/$defs/ExternalMember"
         }
@@ -1638,6 +1642,11 @@
     "HerdrAgentName": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+    },
+    "ModelSelector": {
+      "description": "A harness's model name or alias, such as sonnet, opus[1m], gpt-5.5 or minimax-coding-plan/MiniMax-M4. The broker passes it as one argv element or a JSON config value, never through a shell.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+\\[\\]-]{0,127}$"
     },
     "DisplayName": {
       "type": "string",

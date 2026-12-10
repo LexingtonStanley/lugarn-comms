@@ -42,7 +42,10 @@ type Launch struct {
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 var openCodeSessionPattern = regexp.MustCompile(`^ses_[A-Za-z0-9]{1,128}$`)
-var modelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,199}$`)
+
+// modelPattern admits the spec's ModelSelector (model.ValidateModel) and the
+// host's own LUGARN_COMMS_MODEL_* settings, which may also use '#'.
+var modelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/#@+\[\]-]{0,199}$`)
 var envPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func validSession(h model.Harness, id string) bool {

@@ -50,12 +50,14 @@ type Limits struct {
 }
 
 // MemberSpec configures one agent. An absent or null Task means no initial task;
-// Host is reserved as null in v1. Both fields marshal as null when nil.
+// Host is reserved as null in v1. Both fields marshal as null when nil. An
+// absent Model means the harness's own default; it stays absent when unset.
 type MemberSpec struct {
 	ID       string         `json:"id"`
 	Name     string         `json:"name"`
 	Role     Role           `json:"role"`
 	Harness  Harness        `json:"harness"`
+	Model    *string        `json:"model,omitempty"`
 	Folder   string         `json:"folder"`
 	Worktree *bool          `json:"worktree,omitempty"`
 	Profile  Profile        `json:"profile"`

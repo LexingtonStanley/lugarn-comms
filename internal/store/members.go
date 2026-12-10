@@ -22,13 +22,13 @@ const memberColumns = `m.id, m.team_id, m.name, m.kind, m.role, m.origin, m.posi
  m.session_id, m.herdr_agent, m.created_at, m.updated_at, m.started_at, m.stopped_at,
  m.removed_at, m.removed_reason, spawner.name, w.path, w.branch, w.removed_at,
  l.driver, l.generation, l.launch_id, l.pane_id, h.held_until, h.released_at,
- t.herdr_server, COALESCE(m.herdr_workspace, t.herdr_workspace), m.herdr_workspace, t.backend`
+ t.herdr_server, COALESCE(m.herdr_workspace, t.herdr_workspace), m.herdr_workspace, t.backend, m.model`
 
 func scanMember(row scanner) (*StoredMember, error) {
 	var result StoredMember
 	m := &result.Member
 	var kind, role, origin, harness, profile, mode, folder, state, stopReason sql.NullString
-	var activity, lastDriver, session, herdrAgent, brief, task, worktreeID sql.NullString
+	var activity, lastDriver, session, herdrAgent, brief, task, worktreeID, modelName sql.NullString
 	var spawnedBy, spawnerName, worktreePath, worktreeBranch, worktreeRemoved sql.NullString
 	var leaseDriver, leaseLaunch, leasePane, heldUntil, holdReleased, herdrWorkspace sql.NullString
 	var created, updated string
@@ -44,7 +44,7 @@ func scanMember(row scanner) (*StoredMember, error) {
 		&session, &herdrAgent, &created, &updated, &started, &stopped, &removed,
 		&removedReason, &spawnerName, &worktreePath, &worktreeBranch, &worktreeRemoved,
 		&leaseDriver, &generation, &leaseLaunch, &leasePane, &heldUntil, &holdReleased,
-		&herdrServer, &herdrWorkspace, &memberWorkspace, &backend)
+		&herdrServer, &herdrWorkspace, &memberWorkspace, &backend, &modelName)
 	if err != nil {
 		return nil, err
 	}
@@ -87,6 +87,7 @@ func scanMember(row scanner) (*StoredMember, error) {
 		m.RemovedReason = &v
 	}
 	m.Folder = stringPtr(folder)
+	m.Model = stringPtr(modelName)
 	m.Session = stringPtr(session)
 	result.Position = nullInt64Ptr(position)
 	result.SpawnedRun = nullInt64Ptr(spawnedRun)
@@ -162,14 +163,14 @@ func (tx *Tx) InsertMember(p MemberParams) error {
  id, team_id, kind, name, role, origin, position, spawned_by, spawned_run, harness,
  profile, mode, folder, worktree, worktree_id, brief, task, state, stop_reason,
  activity, last_driver, session_id, herdr_agent, created_at, updated_at, started_at,
- stopped_at, removed_at, removed_reason
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+ stopped_at, removed_at, removed_reason, model
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.ID, p.TeamID, p.Kind, p.Name, dbPtr(p.Role), p.Origin, dbPtr(p.Position),
 		dbPtr(p.SpawnedBy), dbPtr(p.SpawnedRun), dbPtr(p.Harness), dbPtr(p.Profile),
 		dbPtr(p.Mode), dbPtr(p.Folder), p.Worktree, dbPtr(p.WorktreeID), dbPtr(p.Brief),
 		dbPtr(p.Task), p.State, dbPtr(p.StopReason), dbPtr(p.Activity), dbPtr(p.LastDriver),
 		dbPtr(p.SessionID), dbPtr(p.HerdrAgent), dbTime(created), dbTime(updated),
-		dbTimePtr(p.StartedAt), dbTimePtr(p.StoppedAt), dbTimePtr(p.RemovedAt), dbPtr(p.RemovedWhy))
+		dbTimePtr(p.StartedAt), dbTimePtr(p.StoppedAt), dbTimePtr(p.RemovedAt), dbPtr(p.RemovedWhy), dbPtr(p.Model))
 	return err
 }
 
@@ -300,6 +301,9 @@ func (tx *Tx) UpdateMember(id string, patch MemberPatch, at model.Time) error {
 	}
 	if patch.Task != nil {
 		add("task", dbPtr(*patch.Task))
+	}
+	if patch.Model != nil {
+		add("model", dbPtr(*patch.Model))
 	}
 	if patch.LastDriver != nil {
 		add("last_driver", dbPtr(*patch.LastDriver))

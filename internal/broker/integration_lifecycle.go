@@ -10,6 +10,7 @@ import (
 	"github.com/LexingtonStanley/lugarn-comms/internal/hc"
 	"github.com/LexingtonStanley/lugarn-comms/internal/herdr"
 	"github.com/LexingtonStanley/lugarn-comms/internal/model"
+	"github.com/LexingtonStanley/lugarn-comms/internal/policy"
 	"github.com/LexingtonStanley/lugarn-comms/internal/statedir"
 	"github.com/LexingtonStanley/lugarn-comms/internal/store"
 	"github.com/LexingtonStanley/lugarn-comms/internal/wire"
@@ -109,7 +110,11 @@ func (l *integrationLifecycle) Open(ctx context.Context, m model.Member, cause m
 			}
 		}
 	}()
-	if m.Session == nil && (m.Harness != nil && (*m.Harness == model.HarnessCodex || *m.Harness == model.HarnessOpenCode)) {
+	briefFirst, e := l.briefFirst(ctx, m)
+	if e != nil {
+		return e
+	}
+	if briefFirst {
 		headless := &m
 		if m.Lease == nil || m.Lease.Driver != model.DriverHeadless {
 			var e error
@@ -123,7 +128,7 @@ func (l *integrationLifecycle) Open(ctx context.Context, m model.Member, cause m
 			return e
 		}
 		if brief == nil {
-			return model.NewError(model.ErrorLeaseConflict, "no headless slot for session-before-a-pane")
+			return model.NewError(model.ErrorLeaseConflict, "member cannot run its session-before-a-pane turn")
 		}
 		launchStarted = true
 		if e = l.r.runPreparedTurn(ctx, brief); e != nil {
@@ -161,6 +166,7 @@ func (l *integrationLifecycle) Open(ctx context.Context, m model.Member, cause m
 	}
 	var starting *model.Member
 	var team *store.Team
+	var piBrief string
 	newSession := false
 	if m.Session != nil && *m.Harness == model.HarnessClaude {
 		var assigned bool
@@ -220,6 +226,22 @@ func (l *integrationLifecycle) Open(ctx context.Context, m model.Member, cause m
 		if e := tx.CompareAndSwapLease(m.ID, m.Lease.Driver, m.Lease.Generation, next, now); e != nil {
 			return e
 		}
+		if *m.Harness == model.HarnessPi {
+			// pi can't run headless, so its launch carries its brief (decision 93).
+			// The launch's seal and briefing bit (decision 79) say it's had it.
+			seal, _, e := tx.PaneContext(id)
+			if e != nil {
+				return e
+			}
+			brief, e := l.r.renderBrief(tx, t, m)
+			if e != nil {
+				return e
+			}
+			piBrief = policy.FirstTurnPrompt(seal, brief)
+			if e = tx.MarkPaneBriefed(id); e != nil {
+				return e
+			}
+		}
 		if m.Session == nil && *m.Harness == model.HarnessClaude {
 			session, e := uuid.NewRandom()
 			if e != nil {
@@ -271,7 +293,7 @@ func (l *integrationLifecycle) Open(ctx context.Context, m model.Member, cause m
 			return e
 		}
 	}
-	desc := TurnLaunch{Mode: model.ModePane, Harness: *m.Harness, Profile: *m.Profile, Workdir: *m.Workdir, StateDir: l.i.b.opts.StateDir, LaunchID: id, MemberID: m.ID, Binary: binary, Session: starting.Session, NewSession: newSession}
+	desc := TurnLaunch{Mode: model.ModePane, Harness: *m.Harness, Profile: *m.Profile, Workdir: *m.Workdir, StateDir: l.i.b.opts.StateDir, LaunchID: id, MemberID: m.ID, Binary: binary, Session: starting.Session, NewSession: newSession, Model: memberModel(m)}
 	if e = statedir.Ensure(l.i.b.opts.StateDir); e != nil {
 		return e
 	}
@@ -294,6 +316,15 @@ func (l *integrationLifecycle) Open(ctx context.Context, m model.Member, cause m
 	}
 	if e != nil {
 		return e
+	}
+	if launch.Harness == model.HarnessPi {
+		// The brief goes in a private launch file, and argv carries only its
+		// broker-made path: pi reads @<file> into its first prompt.
+		path := filepath.Join(l.i.b.opts.StateDir, "launch", id, briefFileName)
+		if e = statedir.WriteSecret(path, []byte(piBrief)); e != nil {
+			return e
+		}
+		args = append(args, "@"+path)
 	}
 	if hcTeam(team) {
 		return l.openHC(ctx, m, starting, *team, launch, binary, args, cause)
@@ -394,6 +425,37 @@ func (l *integrationLifecycle) Open(ctx context.Context, m model.Member, cause m
 	success = true
 	return nil
 }
+
+// briefFileName is pi's first prompt, inside launch/<launch id>/: the seal preamble,
+// the brief and the fixed wait-for-your-task line. It shares the launch's life.
+const briefFileName = "brief.md"
+
+// briefFirst says whether a pane launch needs a brief-only headless turn first
+// (A session before a pane). Codex and OpenCode need one to learn their session
+// id. Claude needs one so that its pane opens on a session that has its brief,
+// task or not (decision 93): a new session, or one the broker assigned that was
+// never briefed, as a v0.1.3 pane with no task left it. pi can't run headless.
+func (l *integrationLifecycle) briefFirst(ctx context.Context, m model.Member) (bool, error) {
+	switch *m.Harness {
+	case model.HarnessCodex, model.HarnessOpenCode:
+		return m.Session == nil, nil
+	case model.HarnessClaude:
+		if m.Session == nil {
+			return true, nil
+		}
+		unbriefed := false
+		e := l.i.b.db.Read(ctx, func(tx *store.Tx) error {
+			s, e := tx.GetMemberSession(m.ID, *m.Session)
+			if e == nil {
+				unbriefed = s.Source == model.SessionSourceAssigned && s.BriefedAt == nil
+			}
+			return e
+		})
+		return unbriefed, e
+	}
+	return false, nil
+}
+
 func (l *integrationLifecycle) Exited(ctx context.Context, m model.Member) error {
 	if hcMember(m) {
 		return l.exitedHC(ctx, m)
