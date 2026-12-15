@@ -1011,17 +1011,19 @@ const (
 	ErrorRevisionConflict   ErrorCode = "revision_conflict"
 	ErrorCursorInvalid      ErrorCode = "cursor_invalid"
 	ErrorTimeout            ErrorCode = "timeout"
+	ErrorKeysRefused        ErrorCode = "keys_refused"
+	ErrorKeysUnavailable    ErrorCode = "keys_unavailable"
 )
 
 // Values returns all ErrorCode values in schema order in a new slice.
 func (ErrorCode) Values() []ErrorCode {
-	return []ErrorCode{ErrorInternal, ErrorInvalidRequest, ErrorUnauthenticated, ErrorUnsupportedVersion, ErrorNotFound, ErrorUnknownMember, ErrorDenied, ErrorSpawnDisabled, ErrorSpawnCapReached, ErrorHarnessNotAllowed, ErrorProfileTooHigh, ErrorNestingNotAllowed, ErrorNameTaken, ErrorTeamNotRunning, ErrorTeamRunning, ErrorRunnerUnavailable, ErrorHerdrUnavailable, ErrorHarnessUnavailable, ErrorLaunchFailed, ErrorLeaseConflict, ErrorRevisionConflict, ErrorCursorInvalid, ErrorTimeout}
+	return []ErrorCode{ErrorInternal, ErrorInvalidRequest, ErrorUnauthenticated, ErrorUnsupportedVersion, ErrorNotFound, ErrorUnknownMember, ErrorDenied, ErrorSpawnDisabled, ErrorSpawnCapReached, ErrorHarnessNotAllowed, ErrorProfileTooHigh, ErrorNestingNotAllowed, ErrorNameTaken, ErrorTeamNotRunning, ErrorTeamRunning, ErrorRunnerUnavailable, ErrorHerdrUnavailable, ErrorHarnessUnavailable, ErrorLaunchFailed, ErrorLeaseConflict, ErrorRevisionConflict, ErrorCursorInvalid, ErrorTimeout, ErrorKeysRefused, ErrorKeysUnavailable}
 }
 
 // Valid reports whether v is a defined ErrorCode.
 func (v ErrorCode) Valid() bool {
 	switch v {
-	case ErrorInternal, ErrorInvalidRequest, ErrorUnauthenticated, ErrorUnsupportedVersion, ErrorNotFound, ErrorUnknownMember, ErrorDenied, ErrorSpawnDisabled, ErrorSpawnCapReached, ErrorHarnessNotAllowed, ErrorProfileTooHigh, ErrorNestingNotAllowed, ErrorNameTaken, ErrorTeamNotRunning, ErrorTeamRunning, ErrorRunnerUnavailable, ErrorHerdrUnavailable, ErrorHarnessUnavailable, ErrorLaunchFailed, ErrorLeaseConflict, ErrorRevisionConflict, ErrorCursorInvalid, ErrorTimeout:
+	case ErrorInternal, ErrorInvalidRequest, ErrorUnauthenticated, ErrorUnsupportedVersion, ErrorNotFound, ErrorUnknownMember, ErrorDenied, ErrorSpawnDisabled, ErrorSpawnCapReached, ErrorHarnessNotAllowed, ErrorProfileTooHigh, ErrorNestingNotAllowed, ErrorNameTaken, ErrorTeamNotRunning, ErrorTeamRunning, ErrorRunnerUnavailable, ErrorHerdrUnavailable, ErrorHarnessUnavailable, ErrorLaunchFailed, ErrorLeaseConflict, ErrorRevisionConflict, ErrorCursorInvalid, ErrorTimeout, ErrorKeysRefused, ErrorKeysUnavailable:
 		return true
 	default:
 		return false

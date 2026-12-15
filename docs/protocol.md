@@ -2148,7 +2148,7 @@ The plan's `unsupported-version` is `unsupported_version` here.
 
 | Code                  | Exit | Meaning                                                                                     |
 | --------------------- | ---- | ------------------------------------------------------------------------------------------- |
-| `internal`            | 1    | A bug or an unexpected failure. Fixed `details.cause`: `herdr_failed`; the unimplemented runner driver seam uses `details.reason: not_built`. |
+| `internal`            | 1    | A bug or an unexpected failure. Fixed `details.cause`: `herdr_failed`; `keys_output` and `keys_usage` ([keys-*](#keys-hello-keys-reply-keys-submit-keys-events-keys-audit)); the unimplemented runner driver seam uses `details.reason: not_built`. |
 | `invalid_request`     | 2    | Malformed JSON, a schema violation, a semantic check (`details.errors`), an illegal action. Herdr argument checks use `details.reason`: `not_utf8`, `nul_byte`, `env_name`, `herdr_agent_name`, `herdr_session_name`, `unquotable`, `prompt_size`. |
 | `unauthenticated`     | 3    | No token, a wrong token, or one from an ended launch (`details.reason: launch_ended` on the last). |
 | `unsupported_version` | 4    | Protocol, spec version or store version the binary doesn't support (`details.supported`)    |
@@ -2170,7 +2170,9 @@ The plan's `unsupported-version` is `unsupported_version` here.
 | `lease_conflict`      | 40   | The lease isn't in the expected state or generation, the member has an open request, or another runner holds the team. Store conflicts use `details.cause`: `open_request`, `live_turn`. |
 | `revision_conflict`   | 41   | `if_revision` isn't the current revision                                                    |
 | `cursor_invalid`      | 42   | The cursor is from another host or database                                                 |
-| `timeout`             | 43   | A bounded wait ran out (`details.member` for spawn)                                         |
+| `timeout`             | 43   | A bounded wait ran out (`details.member` for spawn; `details.seconds`, the bound, for `keys-*`) |
+| `keys_refused`        | 50   | The Lugarn Keys daemon refused the phone's object. `details.keys_code` is its reason code ([keys-*](#keys-hello-keys-reply-keys-submit-keys-events-keys-audit)). |
+| `keys_unavailable`    | 51   | Lugarn Keys can't be reached: `details.reason` `not_installed` (no runnable `lugarn-keys` on the person's `PATH`) or `daemon_down` (its daemon isn't answering). |
 
 Launch failure normalization preserves an existing `details.cause`; if none exists, it
 copies `details.reason` to `details.cause`, or uses `launch_failed` when neither exists.
@@ -2305,7 +2307,7 @@ under [Versioning and compatibility](#versioning-and-compatibility).
 | `AuthFailure`      | `no_token`, `bad_token`, `revoked` | `auth.rejected` |
 | `Face`             | `mcp`, `cli` | `auth.rejected` |
 | `EventType`        | `team.applied`, `team.state_changed`, `runner.state_changed`, `member.added`, `member.state_changed`, `member.activity_changed`, `member.session_added`, `member.removed`, `lease.changed`, `message.created`, `delivery.changed`, `turn.started`, `turn.finished`, `policy.denied`, `budget.changed`, `rounds.changed`, `request.changed`, `auth.rejected`, `worktree.removed` | events |
-| `ErrorCode`        | `internal`, `invalid_request`, `unauthenticated`, `unsupported_version`, `not_found`, `unknown_member`, `denied`, `spawn_disabled`, `spawn_cap_reached`, `harness_not_allowed`, `profile_too_high`, `nesting_not_allowed`, `name_taken`, `team_not_running`, `team_running`, `runner_unavailable`, `herdr_unavailable`, `harness_unavailable`, `launch_failed`, `lease_conflict`, `revision_conflict`, `cursor_invalid`, `timeout` | errors |
+| `ErrorCode`        | `internal`, `invalid_request`, `unauthenticated`, `unsupported_version`, `not_found`, `unknown_member`, `denied`, `spawn_disabled`, `spawn_cap_reached`, `harness_not_allowed`, `profile_too_high`, `nesting_not_allowed`, `name_taken`, `team_not_running`, `team_running`, `runner_unavailable`, `herdr_unavailable`, `harness_unavailable`, `launch_failed`, `lease_conflict`, `revision_conflict`, `cursor_invalid`, `timeout`, `keys_refused`, `keys_unavailable` | errors |
 | `OpName`           | `adopt-team`, `bring-onto-comms`, `forget-team`, `hello`, `apply-team`, `get-team`, `start-team`, `stop-team`, `status`, `members`, `timeline`, `send`, `continue-budget`, `resolve-delivery`, `hold`, `open-terminal`, `return-headless`, `stop-member`, `worktrees`, `remove-worktrees`, `start-herdr`, `watch` | app ops |
 | `HerdrStartMethod` | `detached`, `systemd`, `wmi` | `start-herdr` |
 | `HerdrBackend`     | `herdr`, `hc` | `adopt-team`, `TeamStatus.herdr_backend`, `hello.herdr_auto`, member `herdr.backend` |
