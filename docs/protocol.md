@@ -1665,8 +1665,7 @@ no valid response (a crash).
 | `worktrees`        |                      |                  | yes (reads git)                 |
 | `remove-worktrees` |                      |                  | when git is done                |
 | `start-herdr`      |                      |                  | when Herdr answers (≤ 15 s)     |
-| `keys-hello`, `keys-reply`, `keys-submit` | | | when `lugarn-keys` answers (≤ 30 s) |
-| `keys-events`, `keys-audit` | | | when `lugarn-keys` answers (≤ 60 s) |
+| `keys-hello`, `keys-reply`, `keys-submit`, `keys-events`, `keys-audit` | | | when `lugarn-keys` answers (≤ 100 s) |
 | `watch`            |                      |                  | streams                         |
 
 The `keys-*` ops name no team, need neither a running team nor a runner, and aren't app
@@ -2002,9 +2001,11 @@ Running the verb:
   through a shell, and the broker's own environment.
 - Its stdin gets exactly `wire`, with no newline, and is then closed.
 - It runs in its own process group (POSIX), killed whole on a bound and again after it
-  exits. The run is bounded at 30 seconds for `hello`, `reply` and `submit`, and 60 for
-  `events` and `audit`. Stdout past 256 lines or 8 MiB (past one line for the first three)
-  kills it at once. An exchange's 8 MiB also bounds the broker's memory.
+  exits. Every run is bounded at 100 seconds, above the verb's own 90-second wait for the
+  daemon: a `submit` that applies a kill with a snapshot can hold the daemon's phone lock
+  for up to 75 seconds, and other phone ops queue behind it. So the verb's answer, or its
+  exit 69, always arrives first, and the bound only catches a wedged verb. Stdout past 256
+  lines or 8 MiB (past one line for `hello`, `reply` and `submit`) kills it at once. An exchange's 8 MiB also bounds the broker's memory.
 - Stderr is read up to 4 KiB, used only for the refusal match below, then discarded. It's
   never logged and never reaches a message.
 
@@ -2021,7 +2022,7 @@ Errors. Each `message` is fixed text per outcome:
 | Exit 0 with zero or extra lines, a line that isn't base64url, or a descendant holding stdout open past exit | `internal`, `details.cause: keys_output` |
 | Stdout past a bound | `internal`, `details.cause: keys_output` (the verb is killed) |
 | Any other exit, or death by a signal | `internal`, `details.cause: keys_output` |
-| The run's bound passes | `timeout` (exit 43), `details.seconds`: 30 or 60 |
+| The run's bound passes | `timeout` (exit 43), `details.seconds`: 100 |
 
 The verb's own exit status decides. Its stdout counts only after exit 0: with any other
 status, whatever reached stdout is discarded, even from a descendant writing after the verb
@@ -2880,7 +2881,10 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     Where the contract was silent: a timeout is the existing `timeout` with
     `details.seconds` (the contract allowed `timeout` or `internal`); a `lugarn-keys` that's
     found but can't be started is `keys_unavailable`/`not_installed`, since reinstalling is
-    the fix; an exchange's stdout is bounded at 8 MiB and one line like a pull's; an answer's
+    the fix; one 100-second run bound for every op, above the verb's own 90 s (Janus and
+    Nova, 15 Dec: a bound below it would kill a slow but legitimate submit and lose its
+    answer while the daemon applies it); an exchange's stdout is bounded at 8 MiB and one
+    line like a pull's; an answer's
     last line may lack its newline; and a descendant still holding stdout a second after
     the verb exits 0 makes the answer `keys_output`. The ops go through the broker's
     service like the others, so a store that can't be opened fails them too, with that

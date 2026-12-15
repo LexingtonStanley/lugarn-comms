@@ -479,7 +479,7 @@ func TestTimeout(t *testing.T) {
 		})
 	}
 	t.Run("default bounds", func(t *testing.T) {
-		for inner, want := range map[Inner]time.Duration{Hello: 30 * time.Second, Reply: 30 * time.Second, Submit: 30 * time.Second, Events: time.Minute, Audit: time.Minute} {
+		for inner, want := range map[Inner]time.Duration{Hello: 100 * time.Second, Reply: 100 * time.Second, Submit: 100 * time.Second, Events: 100 * time.Second, Audit: 100 * time.Second} {
 			if inner.Bound() != want {
 				t.Errorf("%s bound %v want %v", inner, inner.Bound(), want)
 			}

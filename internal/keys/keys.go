@@ -40,11 +40,13 @@ const (
 	MaxStderr = 4096
 )
 
-// Run-time bounds per inner op.
-const (
-	ExchangeBound = 30 * time.Second // hello, reply, submit
-	PullBound     = 60 * time.Second // events, audit
-)
+// RunBound is every inner op's run-time bound. It sits above the verb's own
+// 90 s control-client timeout (lugarn-keys c22ac62: a submit applying a kill
+// with a snapshot holds the phone mutex for up to 75 s, and other phone ops
+// queue behind it), so the verb's answer or its exit 69 always arrives first
+// and this bound only catches a wedged verb. Killing a verb that's merely slow
+// would lose the phone's answer to a change the daemon still applies.
+const RunBound = 100 * time.Second
 
 // Exit statuses of `lugarn-keys phone` (sysexits.h).
 const (
@@ -92,13 +94,8 @@ func InnerFor(op string) (Inner, bool) {
 // Pull reports whether the verb answers a list (events, audit) rather than one object.
 func (i Inner) Pull() bool { return i == Events || i == Audit }
 
-// Bound is the verb's run-time bound.
-func (i Inner) Bound() time.Duration {
-	if i.Pull() {
-		return PullBound
-	}
-	return ExchangeBound
-}
+// Bound is the verb's run-time bound, the same for every inner op.
+func (i Inner) Bound() time.Duration { return RunBound }
 
 func (i Inner) maxItems() int {
 	if i.Pull() {

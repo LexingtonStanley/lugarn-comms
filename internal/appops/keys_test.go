@@ -126,7 +126,7 @@ func TestKeysErrorExitCodes(t *testing.T) {
 		{model.NewError(model.ErrorKeysUnavailable, "Lugarn Keys isn't available on this computer").WithDetail("reason", "daemon_down"), 51},
 		{model.NewError(model.ErrorKeysUnavailable, "Lugarn Keys isn't available on this computer").WithDetail("reason", "not_installed"), 51},
 		{model.NewError(model.ErrorInternal, "lugarn-keys gave an answer comms can't pass on").WithDetail("cause", "keys_output"), 1},
-		{model.NewError(model.ErrorTimeout, "lugarn-keys didn't answer in time").WithDetail("seconds", 30), 43},
+		{model.NewError(model.ErrorTimeout, "lugarn-keys didn't answer in time").WithDetail("seconds", 100), 43},
 	} {
 		for _, op := range keysOps {
 			t.Run(string(tc.err.Code)+"/"+op, func(t *testing.T) {
