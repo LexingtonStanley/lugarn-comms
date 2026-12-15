@@ -180,6 +180,23 @@ must_reject({"protocol": 1, "op": "hold", "team": "t1", "member": "m1", "ttl_sec
 must_reject({"protocol": 1, "op": "remove-worktrees", "team": "t1", "paths": []},
             req_v, "remove-worktrees with no paths")
 
+# keys-*: wire is 1 to 349,526 unpadded base64url characters; answers are base64url.
+resp_v = validator_for("app-ops.v1.schema.json", "/$defs/Response")
+for op in ("keys-hello", "keys-reply", "keys-submit", "keys-events", "keys-audit"):
+    if check({"protocol": 1, "op": op, "wire": "A" * 349526}, req_v, f"{op} wire of 349,526 characters"):
+        ok(f"accepts: {op} wire of 349,526 characters")
+    must_reject({"protocol": 1, "op": op, "wire": "A" * 349527}, req_v, f"{op} wire of 349,527 characters")
+    for label, wire in (("padded", "QQ=="), ("standard base64", "a+b/"), ("empty", ""), ("multi-line", "QQ\nQQ")):
+        must_reject({"protocol": 1, "op": op, "wire": wire}, req_v, f"{op} {label} wire")
+    must_reject({"protocol": 1, "op": op}, req_v, f"{op} without wire")
+    must_reject({"protocol": 1, "op": op, "wire": "QQ", "team": "t1"}, req_v, f"{op} naming a team")
+must_reject({"protocol": 1, "op": "keys-events", "ok": True, "result": {"items": ["QQ"] * 257}},
+            resp_v, "keys-events answer of 257 items")
+must_reject({"protocol": 1, "op": "keys-events", "ok": True, "result": {"wire": "QQ"}},
+            resp_v, "keys-events answered with a single wire")
+must_reject({"protocol": 1, "op": "keys-submit", "ok": True, "result": {"wire": "QQ=="}},
+            resp_v, "keys-submit answer with padding")
+
 # Older brokers omit error, including on launch failure. Current errors still
 # require an Error object when reason is launch_failed, and null otherwise.
 legacy = json.loads((EXAMPLES / "app-ops" / "timeline--launch-failed.response.json").read_text())

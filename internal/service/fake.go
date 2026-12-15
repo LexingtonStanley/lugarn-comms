@@ -32,6 +32,8 @@ type Fake struct {
 	WorktreesFunc       func(context.Context, wire.WorktreesRequest) (wire.WorktreesResult, error)
 	RemoveWorktreesFunc func(context.Context, wire.RemoveWorktreesRequest) (wire.RemoveWorktreesResult, error)
 	StartHerdrFunc      func(context.Context, wire.StartHerdrRequest) (wire.StartHerdrResult, error)
+	KeysExchangeFunc    func(context.Context, wire.KeysRequest) (wire.KeysWireResult, error)
+	KeysPullFunc        func(context.Context, wire.KeysRequest) (wire.KeysItemsResult, error)
 	WatchFunc           func(context.Context, wire.WatchRequest, func(wire.WatchLine) error) error
 	AuthenticateFunc    func(context.Context, string, *Token, model.Face) (Caller, error)
 	ToolSendFunc        func(context.Context, Caller, wire.SendInput) (wire.SendOutput, error)
@@ -153,6 +155,18 @@ func (f *Fake) StartHerdr(ctx context.Context, req wire.StartHerdrRequest) (wire
 		return f.StartHerdrFunc(ctx, req)
 	}
 	return wire.StartHerdrResult{}, NotImplemented()
+}
+func (f *Fake) KeysExchange(ctx context.Context, req wire.KeysRequest) (wire.KeysWireResult, error) {
+	if f.KeysExchangeFunc != nil {
+		return f.KeysExchangeFunc(ctx, req)
+	}
+	return wire.KeysWireResult{}, NotImplemented()
+}
+func (f *Fake) KeysPull(ctx context.Context, req wire.KeysRequest) (wire.KeysItemsResult, error) {
+	if f.KeysPullFunc != nil {
+		return f.KeysPullFunc(ctx, req)
+	}
+	return wire.KeysItemsResult{}, NotImplemented()
 }
 func (f *Fake) ToolSend(ctx context.Context, caller Caller, req wire.SendInput) (wire.SendOutput, error) {
 	if f.ToolSendFunc != nil {

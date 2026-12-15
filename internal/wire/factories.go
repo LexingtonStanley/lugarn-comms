@@ -46,6 +46,8 @@ func NewRequest(name string) any {
 		return new(RemoveWorktreesRequest)
 	case "start-herdr":
 		return new(StartHerdrRequest)
+	case "keys-hello", "keys-reply", "keys-submit", "keys-events", "keys-audit":
+		return new(KeysRequest)
 	case "watch":
 		return new(WatchRequest)
 	}
@@ -98,6 +100,10 @@ func NewResult(name string) any {
 		return new(RemoveWorktreesResult)
 	case "start-herdr":
 		return new(StartHerdrResult)
+	case "keys-hello", "keys-reply", "keys-submit":
+		return new(KeysWireResult)
+	case "keys-events", "keys-audit":
+		return new(KeysItemsResult)
 	}
 	return nil
 }

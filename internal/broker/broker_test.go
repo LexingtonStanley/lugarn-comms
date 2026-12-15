@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -160,7 +161,7 @@ func TestReadOps(t *testing.T) {
 	ctx := context.Background()
 	h, e := b.Hello(ctx, wire.HelloRequest{Protocols: []int64{2, 1}})
 	must(t, e)
-	if h.Host.Logind == nil || len(h.Capabilities) != 6 {
+	if h.Host.Logind == nil || len(h.Capabilities) != 7 || !slices.Contains(h.Capabilities, "keys") {
 		t.Fatal(h)
 	}
 	_, e = b.Hello(ctx, wire.HelloRequest{Protocols: []int64{2}})

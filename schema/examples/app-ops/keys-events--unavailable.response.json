@@ -1,0 +1,12 @@
+{
+  "protocol": 1,
+  "op": "keys-events",
+  "ok": false,
+  "error": {
+    "code": "keys_unavailable",
+    "message": "Lugarn Keys isn't available on this computer",
+    "details": {
+      "reason": "daemon_down"
+    }
+  }
+}

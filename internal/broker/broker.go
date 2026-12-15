@@ -9,6 +9,7 @@ import (
 
 	"github.com/LexingtonStanley/lugarn-comms/internal/gitwt"
 	"github.com/LexingtonStanley/lugarn-comms/internal/hostprobe"
+	"github.com/LexingtonStanley/lugarn-comms/internal/keys"
 	"github.com/LexingtonStanley/lugarn-comms/internal/model"
 	"github.com/LexingtonStanley/lugarn-comms/internal/policy"
 	"github.com/LexingtonStanley/lugarn-comms/internal/store"
@@ -40,6 +41,8 @@ type Options struct {
 	// Wait pauses polling and cleanup backoff. Cancellation must interrupt it.
 	Wait           func(context.Context, time.Duration) error
 	RequestTimeout time.Duration
+	// Keys runs `lugarn-keys phone <inner>`; its zero value is the real verb on PATH.
+	Keys keys.Runner
 }
 
 // Broker implements the app, tools and authenticator service contracts.

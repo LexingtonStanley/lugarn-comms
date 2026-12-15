@@ -25,11 +25,16 @@ const (
 	OpNameWorktrees       OpName = "worktrees"
 	OpNameRemoveWorktrees OpName = "remove-worktrees"
 	OpNameStartHerdr      OpName = "start-herdr"
+	OpNameKeysHello       OpName = "keys-hello"
+	OpNameKeysReply       OpName = "keys-reply"
+	OpNameKeysSubmit      OpName = "keys-submit"
+	OpNameKeysEvents      OpName = "keys-events"
+	OpNameKeysAudit       OpName = "keys-audit"
 	OpNameWatch           OpName = "watch"
 )
 
 func (OpName) Values() []OpName {
-	return []OpName{OpNameAdoptTeam, OpNameBringOntoComms, OpNameForgetTeam, OpNameHello, OpNameApplyTeam, OpNameGetTeam, OpNameStartTeam, OpNameStopTeam, OpNameStatus, OpNameMembers, OpNameTimeline, OpNameSend, OpNameContinueBudget, OpNameResolveDelivery, OpNameHold, OpNameOpenTerminal, OpNameReturnHeadless, OpNameStopMember, OpNameWorktrees, OpNameRemoveWorktrees, OpNameStartHerdr, OpNameWatch}
+	return []OpName{OpNameAdoptTeam, OpNameBringOntoComms, OpNameForgetTeam, OpNameHello, OpNameApplyTeam, OpNameGetTeam, OpNameStartTeam, OpNameStopTeam, OpNameStatus, OpNameMembers, OpNameTimeline, OpNameSend, OpNameContinueBudget, OpNameResolveDelivery, OpNameHold, OpNameOpenTerminal, OpNameReturnHeadless, OpNameStopMember, OpNameWorktrees, OpNameRemoveWorktrees, OpNameStartHerdr, OpNameKeysHello, OpNameKeysReply, OpNameKeysSubmit, OpNameKeysEvents, OpNameKeysAudit, OpNameWatch}
 }
 func (v OpName) Valid() bool {
 	for _, item := range v.Values() {

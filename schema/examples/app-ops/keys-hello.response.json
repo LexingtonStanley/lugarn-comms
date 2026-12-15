@@ -1,0 +1,8 @@
+{
+  "protocol": 1,
+  "op": "keys-hello",
+  "ok": true,
+  "result": {
+    "wire": "J-KDKmZd9UqE_4opQ_P3Ghevk83CLz35NZDlZqBfpNREecFx8vEYOcDA_x5TdwBgFO_8uii6VtljHe9a-n7aCTrplu-uVsfd6H9_S4U9L6nlKMMGmzqYjlTd3O8wDI9XJ6q4Ew"
+  }
+}

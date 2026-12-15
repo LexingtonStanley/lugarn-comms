@@ -1,0 +1,13 @@
+{
+  "protocol": 1,
+  "op": "keys-submit",
+  "request_id": "k-submit-2",
+  "ok": false,
+  "error": {
+    "code": "keys_refused",
+    "message": "Lugarn Keys refused the request",
+    "details": {
+      "keys_code": "stale_counter"
+    }
+  }
+}
