@@ -110,6 +110,10 @@ func ExitCode(code ErrorCode) int {
 		return 42
 	case ErrorTimeout:
 		return 43
+	case ErrorKeysRefused:
+		return 50
+	case ErrorKeysUnavailable:
+		return 51
 	default:
 		return 1
 	}

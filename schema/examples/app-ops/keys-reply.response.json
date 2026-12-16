@@ -1,0 +1,8 @@
+{
+  "protocol": 1,
+  "op": "keys-reply",
+  "ok": true,
+  "result": {
+    "wire": "4v0OFeOhpriBS1kd7qcr-BfZv1OmxuOqBHCnDtQqI2m6YTa4UduV2oVSXyu__N-r55--zC8B4uS0NFHor8aVUsTmAzg2LIdY9OQqavgh9TGiQhohd5lrsUVRI2OKBgt3QeIMKw"
+  }
+}

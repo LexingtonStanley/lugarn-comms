@@ -32,6 +32,11 @@ type App interface {
 	Worktrees(context.Context, wire.WorktreesRequest) (wire.WorktreesResult, error)
 	RemoveWorktrees(context.Context, wire.RemoveWorktreesRequest) (wire.RemoveWorktreesResult, error)
 	StartHerdr(context.Context, wire.StartHerdrRequest) (wire.StartHerdrResult, error)
+	// KeysExchange runs keys-hello, keys-reply or keys-submit, as the request's op says.
+	// KeysPull runs keys-events or keys-audit. Neither names a team, needs a runner or
+	// counts as app contact.
+	KeysExchange(context.Context, wire.KeysRequest) (wire.KeysWireResult, error)
+	KeysPull(context.Context, wire.KeysRequest) (wire.KeysItemsResult, error)
 	Watch(context.Context, wire.WatchRequest, func(wire.WatchLine) error) error
 }
 

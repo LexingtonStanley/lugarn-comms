@@ -1665,7 +1665,12 @@ no valid response (a crash).
 | `worktrees`        |                      |                  | yes (reads git)                 |
 | `remove-worktrees` |                      |                  | when git is done                |
 | `start-herdr`      |                      |                  | when Herdr answers (≤ 15 s)     |
+| `keys-hello`, `keys-reply`, `keys-submit`, `keys-events`, `keys-audit` | | | when `lugarn-keys` answers (≤ 100 s) |
 | `watch`            |                      |                  | streams                         |
+
+The `keys-*` ops name no team, need neither a running team nor a runner, and aren't app
+contact: they leave every team's `last_app_contact_at` alone
+([keys-*](#keys-hello-keys-reply-keys-submit-keys-events-keys-audit)).
 
 Every op that names a team can fail with `not_found`; every op that names a member by id, with
 `unknown_member`; any op, with `invalid_request`, `unsupported_version` or `internal`. The
@@ -1684,8 +1689,9 @@ Result:
   `start-herdr`, `resolve-delivery`, `hold`, `worktrees`, `herdr-names`, `herdr-placement`,
   `adopt-team`, `bring-onto-comms`, `forget-team`, `hc` (this broker drives herdr-core;
   see [Herdr backends](#herdr-backends)), `member-model` (the spec takes `members[].model`;
-  v0.1.4), `runner-version` (`TeamStatus.runner.version` is present; v0.1.5). Clients ignore
-  unknown flags;
+  v0.1.4), `runner-version` (`TeamStatus.runner.version` is present; v0.1.5), `keys` (all
+  five [keys-*](#keys-hello-keys-reply-keys-submit-keys-events-keys-audit) ops are built;
+  after v0.1.5). Clients ignore unknown flags;
 - `host`: `id`, `os`, `arch`, `hostname`, `state_dir`, and `logind`: on Linux with
   systemd-logind, `kill_user_processes` (logind's `KillUserProcesses`) and `linger` (the
   user's `Linger`); null elsewhere or when `loginctl` can't say. With `kill_user_processes`
@@ -1959,6 +1965,70 @@ The unimplemented start-herdr seam uses `details.reason: not_running`.
   has no terminal to run it in.
 - Either way the op polls until the server answers, up to 15 seconds.
 
+### keys-hello, keys-reply, keys-submit, keys-events, keys-audit
+
+The phone reaches the Lugarn Keys daemon on this computer through these five ops. Each runs
+the daemon's verb `lugarn-keys phone <inner>`, with `<inner>` `hello`, `reply`, `submit`,
+`events` or `audit`, and passes the bytes through. `hello` lists the `keys` capability when
+all five are built, which they are in every broker that has it; the app tells an older
+broker by its absence.
+
+**The transport is untrusted.** The signed bytes are the authority: the phone checks every
+answer against the daemon's pinned key, and the daemon checks every request. So the broker
+never decodes, verifies or interprets `wire` or an answer. It checks only base64url syntax
+and the bounds below, and never logs either.
+
+Request: the envelope plus `wire`, one Keys object as unpadded base64url (`[A-Za-z0-9_-]`),
+1 to 349,526 characters: the encoding of Keys' 262,144-byte object cap, the largest object
+the phone sends. Padding, any other character, an empty or longer `wire`, or any other
+field is `invalid_request` before the verb runs.
+
+Result:
+
+- `keys-hello`, `keys-reply`, `keys-submit`: `wire`, the verb's one line of stdout with its
+  newline removed. Zero lines or more than one is `internal` (`keys_output`).
+- `keys-events`, `keys-audit`: `items`, one per line of stdout, in order. None is a valid
+  answer (nothing new). At most 256 items and 8 MiB of stdout in all, the verb's own
+  bounds.
+
+Every `wire` and item must be base64url, else `internal` (`keys_output`).
+
+Running the verb:
+
+- `lugarn-keys` is looked up on the person's merged `PATH`, as harnesses are
+  ([The person's `PATH`](#the-persons-path)); on Windows only a native `lugarn-keys.exe`
+  counts. It's executed directly with argv exactly `[lugarn-keys, phone, <inner>]`, never
+  through a shell, and the broker's own environment.
+- Its stdin gets exactly `wire`, with no newline, and is then closed.
+- It runs in its own process group (POSIX), killed whole on a bound and again after it
+  exits. Every run is bounded at 100 seconds, above the verb's own 90-second wait for the
+  daemon: a `submit` that applies a kill with a snapshot can hold the daemon's phone lock
+  for up to 75 seconds, and other phone ops queue behind it. So the verb's answer, or its
+  exit 69, always arrives first, and the bound only catches a wedged verb. Stdout past 256
+  lines or 8 MiB (past one line for `hello`, `reply` and `submit`) kills it at once. An exchange's 8 MiB also bounds the broker's memory.
+- Stderr is read up to 4 KiB, used only for the refusal match below, then discarded. It's
+  never logged and never reaches a message.
+
+Errors. Each `message` is fixed text per outcome:
+
+| Outcome | Error |
+| ------- | ----- |
+| Exit 0 with a usable answer | none |
+| Exit 1, stderr exactly `lugarn-keys phone <inner>: 400 <code>\n`, for this request's `<inner>`, `<code>` matching `^[a-z][a-z0-9_]{0,31}$` | `keys_refused` (exit 50), `details.keys_code: <code>` |
+| Exit 1 with any other stderr: another status (413, 500), `unreadable body`, another op's line, more lines, over 4 KiB | `internal`, `details.cause: keys_output` |
+| Exit 69 | `keys_unavailable` (exit 51), `details.reason: daemon_down` |
+| No `lugarn-keys` on `PATH`, or one that can't be started | `keys_unavailable`, `details.reason: not_installed` |
+| Exit 64 (the broker called the verb wrong) | `internal`, `details.cause: keys_usage` |
+| Exit 0 with zero or extra lines, a line that isn't base64url, or a descendant holding stdout open past exit | `internal`, `details.cause: keys_output` |
+| Stdout past a bound | `internal`, `details.cause: keys_output` (the verb is killed) |
+| Any other exit, or death by a signal | `internal`, `details.cause: keys_output` |
+| The run's bound passes | `timeout` (exit 43), `details.seconds`: 100 |
+
+The verb's own exit status decides. Its stdout counts only after exit 0: with any other
+status, whatever reached stdout is discarded, even from a descendant writing after the verb
+exited. The app turns `keys_refused` into the daemon's reason, `keys_unavailable` into
+"install Lugarn Keys" or "start it", and everything else into an unreachable relay.
+
 ### watch
 
 Request: `team` (optional; absent means every team, plus host-level events), `after`
@@ -2148,7 +2218,7 @@ The plan's `unsupported-version` is `unsupported_version` here.
 
 | Code                  | Exit | Meaning                                                                                     |
 | --------------------- | ---- | ------------------------------------------------------------------------------------------- |
-| `internal`            | 1    | A bug or an unexpected failure. Fixed `details.cause`: `herdr_failed`; the unimplemented runner driver seam uses `details.reason: not_built`. |
+| `internal`            | 1    | A bug or an unexpected failure. Fixed `details.cause`: `herdr_failed`; `keys_output` and `keys_usage` ([keys-*](#keys-hello-keys-reply-keys-submit-keys-events-keys-audit)); the unimplemented runner driver seam uses `details.reason: not_built`. |
 | `invalid_request`     | 2    | Malformed JSON, a schema violation, a semantic check (`details.errors`), an illegal action. Herdr argument checks use `details.reason`: `not_utf8`, `nul_byte`, `env_name`, `herdr_agent_name`, `herdr_session_name`, `unquotable`, `prompt_size`. |
 | `unauthenticated`     | 3    | No token, a wrong token, or one from an ended launch (`details.reason: launch_ended` on the last). |
 | `unsupported_version` | 4    | Protocol, spec version or store version the binary doesn't support (`details.supported`)    |
@@ -2170,7 +2240,9 @@ The plan's `unsupported-version` is `unsupported_version` here.
 | `lease_conflict`      | 40   | The lease isn't in the expected state or generation, the member has an open request, or another runner holds the team. Store conflicts use `details.cause`: `open_request`, `live_turn`. |
 | `revision_conflict`   | 41   | `if_revision` isn't the current revision                                                    |
 | `cursor_invalid`      | 42   | The cursor is from another host or database                                                 |
-| `timeout`             | 43   | A bounded wait ran out (`details.member` for spawn)                                         |
+| `timeout`             | 43   | A bounded wait ran out (`details.member` for spawn; `details.seconds`, the bound, for `keys-*`) |
+| `keys_refused`        | 50   | The Lugarn Keys daemon refused the phone's object. `details.keys_code` is its reason code ([keys-*](#keys-hello-keys-reply-keys-submit-keys-events-keys-audit)). |
+| `keys_unavailable`    | 51   | Lugarn Keys can't be reached: `details.reason` `not_installed` (no runnable `lugarn-keys` on the person's `PATH`) or `daemon_down` (its daemon isn't answering). |
 
 Launch failure normalization preserves an existing `details.cause`; if none exists, it
 copies `details.reason` to `details.cause`, or uses `launch_failed` when neither exists.
@@ -2305,8 +2377,8 @@ under [Versioning and compatibility](#versioning-and-compatibility).
 | `AuthFailure`      | `no_token`, `bad_token`, `revoked` | `auth.rejected` |
 | `Face`             | `mcp`, `cli` | `auth.rejected` |
 | `EventType`        | `team.applied`, `team.state_changed`, `runner.state_changed`, `member.added`, `member.state_changed`, `member.activity_changed`, `member.session_added`, `member.removed`, `lease.changed`, `message.created`, `delivery.changed`, `turn.started`, `turn.finished`, `policy.denied`, `budget.changed`, `rounds.changed`, `request.changed`, `auth.rejected`, `worktree.removed` | events |
-| `ErrorCode`        | `internal`, `invalid_request`, `unauthenticated`, `unsupported_version`, `not_found`, `unknown_member`, `denied`, `spawn_disabled`, `spawn_cap_reached`, `harness_not_allowed`, `profile_too_high`, `nesting_not_allowed`, `name_taken`, `team_not_running`, `team_running`, `runner_unavailable`, `herdr_unavailable`, `harness_unavailable`, `launch_failed`, `lease_conflict`, `revision_conflict`, `cursor_invalid`, `timeout` | errors |
-| `OpName`           | `adopt-team`, `bring-onto-comms`, `forget-team`, `hello`, `apply-team`, `get-team`, `start-team`, `stop-team`, `status`, `members`, `timeline`, `send`, `continue-budget`, `resolve-delivery`, `hold`, `open-terminal`, `return-headless`, `stop-member`, `worktrees`, `remove-worktrees`, `start-herdr`, `watch` | app ops |
+| `ErrorCode`        | `internal`, `invalid_request`, `unauthenticated`, `unsupported_version`, `not_found`, `unknown_member`, `denied`, `spawn_disabled`, `spawn_cap_reached`, `harness_not_allowed`, `profile_too_high`, `nesting_not_allowed`, `name_taken`, `team_not_running`, `team_running`, `runner_unavailable`, `herdr_unavailable`, `harness_unavailable`, `launch_failed`, `lease_conflict`, `revision_conflict`, `cursor_invalid`, `timeout`, `keys_refused`, `keys_unavailable` | errors |
+| `OpName`           | `adopt-team`, `bring-onto-comms`, `forget-team`, `hello`, `apply-team`, `get-team`, `start-team`, `stop-team`, `status`, `members`, `timeline`, `send`, `continue-budget`, `resolve-delivery`, `hold`, `open-terminal`, `return-headless`, `stop-member`, `worktrees`, `remove-worktrees`, `start-herdr`, `keys-hello`, `keys-reply`, `keys-submit`, `keys-events`, `keys-audit`, `watch` | app ops |
 | `HerdrStartMethod` | `detached`, `systemd`, `wmi` | `start-herdr` |
 | `HerdrBackend`     | `herdr`, `hc` | `adopt-team`, `TeamStatus.herdr_backend`, `hello.herdr_auto`, member `herdr.backend` |
 | `HerdrBackendChoice` | `auto`, `herdr`, `hc` | spec `herdr.backend` |
@@ -2797,3 +2869,31 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     decision 99 adds a cause of `name_taken` (a finished terminal), and decision 100 moves
     where a launch's `name_taken` lands (on the member, not the runner). Decisions 97 and
     101 change no wire shape; the runner placement's `Install` is host state.
+
+**Lugarn Keys relay (after v0.1.5)**
+
+103. **The `keys-*` ops relay Lugarn Keys' phone verb.** Keys' ARCHITECTURE §5 had the phone
+    reach its daemon through lugarn-comms over the existing SSH connection; nobody had built
+    the comms side. Janus's contract, which Lex approved on 15 Dec 2026, is
+    [keys-*](#keys-hello-keys-reply-keys-submit-keys-events-keys-audit): one op per inner
+    verb, comms' normal one-request, one-response JSON (no NDJSON, no ready or end markers),
+    base64url passed through and never decoded, the verb's own bounds, and fixed messages.
+    Where the contract was silent: a timeout is the existing `timeout` with
+    `details.seconds` (the contract allowed `timeout` or `internal`); a `lugarn-keys` that's
+    found but can't be started is `keys_unavailable`/`not_installed`, since reinstalling is
+    the fix; one 100-second run bound for every op, above the verb's own 90 s (Janus and
+    Nova, 15 Dec: a bound below it would kill a slow but legitimate submit and lose its
+    answer while the daemon applies it); an exchange's stdout is bounded at 8 MiB and one
+    line like a pull's; an answer's
+    last line may lack its newline; and a descendant still holding stdout a second after
+    the verb exits 0 makes the answer `keys_output`. The ops go through the broker's
+    service like the others, so a store that can't be opened fails them too, with that
+    error. The store's `requests.error_code` CHECK doesn't list the two new codes: it holds
+    runner requests' failures, which can't be either, and widening it would rebuild the
+    table and need a store version older binaries refuse. `scripts/check-migrations.py`
+    names that exclusion explicitly.
+104. **What's new on the wire.** The ops `keys-hello`, `keys-reply`, `keys-submit`,
+    `keys-events` and `keys-audit` (`OpName`), their requests and results, and the error
+    codes `keys_refused` (exit 50) and `keys_unavailable` (exit 51) (`ErrorCode`). `internal`
+    gains the causes `keys_output` and `keys_usage`. `hello.capabilities` gains `keys`. No
+    store migration, and no change to any existing op.

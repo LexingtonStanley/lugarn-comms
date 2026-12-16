@@ -53,6 +53,11 @@ func dispatch(ctx context.Context, req any, svc service.App) (any, error) {
 		return svc.RemoveWorktrees(ctx, *v)
 	case *wire.StartHerdrRequest:
 		return svc.StartHerdr(ctx, *v)
+	case *wire.KeysRequest:
+		if v.Op == wire.OpNameKeysEvents || v.Op == wire.OpNameKeysAudit {
+			return svc.KeysPull(ctx, *v)
+		}
+		return svc.KeysExchange(ctx, *v)
 	}
 	return nil, model.NewError(model.ErrorInvalidRequest, "unknown app op")
 }

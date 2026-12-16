@@ -63,6 +63,12 @@ func (s errorService) RemoveWorktrees(context.Context, wire.RemoveWorktreesReque
 func (s errorService) StartHerdr(context.Context, wire.StartHerdrRequest) (wire.StartHerdrResult, error) {
 	return wire.StartHerdrResult{}, s.err
 }
+func (s errorService) KeysExchange(context.Context, wire.KeysRequest) (wire.KeysWireResult, error) {
+	return wire.KeysWireResult{}, s.err
+}
+func (s errorService) KeysPull(context.Context, wire.KeysRequest) (wire.KeysItemsResult, error) {
+	return wire.KeysItemsResult{}, s.err
+}
 func (s errorService) Watch(context.Context, wire.WatchRequest, func(wire.WatchLine) error) error {
 	return s.err
 }

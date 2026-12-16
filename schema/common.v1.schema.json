@@ -463,7 +463,9 @@
         "lease_conflict",
         "revision_conflict",
         "cursor_invalid",
-        "timeout"
+        "timeout",
+        "keys_refused",
+        "keys_unavailable"
       ]
     },
     "Error": {

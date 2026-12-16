@@ -99,6 +99,22 @@ func TestEveryOpDispatch(t *testing.T) {
 		called = "start-herdr"
 		return wire.StartHerdrResult{}, nil
 	}
+	fake.KeysExchangeFunc = func(_ context.Context, r wire.KeysRequest) (wire.KeysWireResult, error) {
+		if r.Op == wire.OpNameKeysEvents || r.Op == wire.OpNameKeysAudit {
+			called = "exchange for a pull"
+		} else {
+			called = string(r.Op)
+		}
+		return wire.KeysWireResult{Wire: "QQ"}, nil
+	}
+	fake.KeysPullFunc = func(_ context.Context, r wire.KeysRequest) (wire.KeysItemsResult, error) {
+		if r.Op != wire.OpNameKeysEvents && r.Op != wire.OpNameKeysAudit {
+			called = "pull for an exchange"
+		} else {
+			called = string(r.Op)
+		}
+		return wire.KeysItemsResult{}, nil
+	}
 	for _, op := range (wire.OpName("")).Values() {
 		if op == "watch" {
 			continue

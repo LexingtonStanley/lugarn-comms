@@ -495,6 +495,13 @@ ENUM_COLUMNS = {
     ("requests", "error_code"): "ErrorCode",
     ("events", "type"): "EventType",
 }
+# Codes a column can never hold, left out of its CHECK on purpose. requests holds
+# runner requests' failures; the keys-* app ops never create a request, so their
+# codes would need a table rebuild (and a store version older binaries refuse)
+# for values that can't occur (docs/protocol.md decision 103).
+NOT_STORED = {
+    ("requests", "error_code"): ["keys_refused", "keys_unavailable"],
+}
 tables = dict(db.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'"))
 seen = set()
 for (table, column), enum in ENUM_COLUMNS.items():
@@ -507,8 +514,12 @@ for (table, column), enum in ENUM_COLUMNS.items():
         fail(f"enum check: {table}.{column} has no simple IN (...) CHECK")
         continue
     values = re.findall(r"'([^']*)'", m.group(1))
-    if values != common[enum]["enum"]:
-        fail(f"enum check: {table}.{column} {values} != {enum} {common[enum]['enum']}")
+    excluded = NOT_STORED.get((table, column), [])
+    if any(v not in common[enum]["enum"] for v in excluded):
+        fail(f"enum check: {table}.{column} excludes values {enum} doesn't have: {excluded}")
+    expected = [v for v in common[enum]["enum"] if v not in excluded]
+    if values != expected:
+        fail(f"enum check: {table}.{column} {values} != {enum} {expected}")
     else:
         seen.add((table, column))
 # Any other simple enum CHECK in the SQL must be in the map, so nothing goes unchecked.

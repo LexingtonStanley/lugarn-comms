@@ -1,0 +1,9 @@
+{
+  "protocol": 1,
+  "op": "keys-submit",
+  "request_id": "k-submit-1",
+  "ok": true,
+  "result": {
+    "wire": "kH0veM6ee9CdDeKhfQ4g6tOFnZAXNEPFtPSeJxhD-I7UHqnUI2bLtUGArGe7P85y28k6kGH8xvgiHtY9JbwbcMRI3neDue91wdn2E9lcSn_zQVh3_9227dNkaS41nmTYoT8MUA"
+  }
+}

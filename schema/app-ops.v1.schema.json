@@ -28,6 +28,11 @@
         "worktrees",
         "remove-worktrees",
         "start-herdr",
+        "keys-hello",
+        "keys-reply",
+        "keys-submit",
+        "keys-events",
+        "keys-audit",
         "watch"
       ]
     },
@@ -142,6 +147,21 @@
         },
         {
           "$ref": "#/$defs/ForgetTeamRequest"
+        },
+        {
+          "$ref": "#/$defs/KeysHelloRequest"
+        },
+        {
+          "$ref": "#/$defs/KeysReplyRequest"
+        },
+        {
+          "$ref": "#/$defs/KeysSubmitRequest"
+        },
+        {
+          "$ref": "#/$defs/KeysEventsRequest"
+        },
+        {
+          "$ref": "#/$defs/KeysAuditRequest"
         }
       ]
     },
@@ -780,6 +800,21 @@
         },
         {
           "$ref": "#/$defs/ForgetTeamResponse"
+        },
+        {
+          "$ref": "#/$defs/KeysHelloResponse"
+        },
+        {
+          "$ref": "#/$defs/KeysReplyResponse"
+        },
+        {
+          "$ref": "#/$defs/KeysSubmitResponse"
+        },
+        {
+          "$ref": "#/$defs/KeysEventsResponse"
+        },
+        {
+          "$ref": "#/$defs/KeysAuditResponse"
         }
       ]
     },
@@ -2929,6 +2964,239 @@
       },
       "required": [
         "team"
+      ],
+      "additionalProperties": false
+    },
+    "KeysWire": {
+      "description": "One Lugarn Keys object as unpadded base64url. lugarn-comms checks only this syntax and never decodes it: the transport is untrusted and the signed bytes are the authority.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "KeysHelloRequest": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/RequestEnvelope"
+        }
+      ],
+      "properties": {
+        "op": {
+          "const": "keys-hello"
+        },
+        "wire": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/KeysWire"
+            }
+          ],
+          "maxLength": 349526
+        }
+      },
+      "required": [
+        "wire"
+      ],
+      "unevaluatedProperties": false
+    },
+    "KeysReplyRequest": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/RequestEnvelope"
+        }
+      ],
+      "properties": {
+        "op": {
+          "const": "keys-reply"
+        },
+        "wire": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/KeysWire"
+            }
+          ],
+          "maxLength": 349526
+        }
+      },
+      "required": [
+        "wire"
+      ],
+      "unevaluatedProperties": false
+    },
+    "KeysSubmitRequest": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/RequestEnvelope"
+        }
+      ],
+      "properties": {
+        "op": {
+          "const": "keys-submit"
+        },
+        "wire": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/KeysWire"
+            }
+          ],
+          "maxLength": 349526
+        }
+      },
+      "required": [
+        "wire"
+      ],
+      "unevaluatedProperties": false
+    },
+    "KeysEventsRequest": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/RequestEnvelope"
+        }
+      ],
+      "properties": {
+        "op": {
+          "const": "keys-events"
+        },
+        "wire": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/KeysWire"
+            }
+          ],
+          "maxLength": 349526
+        }
+      },
+      "required": [
+        "wire"
+      ],
+      "unevaluatedProperties": false
+    },
+    "KeysAuditRequest": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/RequestEnvelope"
+        }
+      ],
+      "properties": {
+        "op": {
+          "const": "keys-audit"
+        },
+        "wire": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/KeysWire"
+            }
+          ],
+          "maxLength": 349526
+        }
+      },
+      "required": [
+        "wire"
+      ],
+      "unevaluatedProperties": false
+    },
+    "KeysHelloResponse": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/OkEnvelope"
+        }
+      ],
+      "properties": {
+        "op": {
+          "const": "keys-hello"
+        },
+        "result": {
+          "$ref": "#/$defs/KeysWireResult"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "KeysReplyResponse": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/OkEnvelope"
+        }
+      ],
+      "properties": {
+        "op": {
+          "const": "keys-reply"
+        },
+        "result": {
+          "$ref": "#/$defs/KeysWireResult"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "KeysSubmitResponse": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/OkEnvelope"
+        }
+      ],
+      "properties": {
+        "op": {
+          "const": "keys-submit"
+        },
+        "result": {
+          "$ref": "#/$defs/KeysWireResult"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "KeysEventsResponse": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/OkEnvelope"
+        }
+      ],
+      "properties": {
+        "op": {
+          "const": "keys-events"
+        },
+        "result": {
+          "$ref": "#/$defs/KeysItemsResult"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "KeysAuditResponse": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/OkEnvelope"
+        }
+      ],
+      "properties": {
+        "op": {
+          "const": "keys-audit"
+        },
+        "result": {
+          "$ref": "#/$defs/KeysItemsResult"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "KeysWireResult": {
+      "type": "object",
+      "properties": {
+        "wire": {
+          "$ref": "#/$defs/KeysWire"
+        }
+      },
+      "required": [
+        "wire"
+      ],
+      "additionalProperties": false
+    },
+    "KeysItemsResult": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeysWire"
+          },
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "items"
       ],
       "additionalProperties": false
     }
