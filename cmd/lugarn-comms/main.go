@@ -95,6 +95,9 @@ func runWithInput(ctx context.Context, args []string, stdin io.Reader, stdout, s
 		if len(args) != 2 {
 			return usageError(stderr, "usage: lugarn-comms app <op>")
 		}
+		if args[1] == "keys-wait" {
+			return appKeysWait(ctx, stdin, stdout)
+		}
 		svc, closeStore := openService(ctx)
 		defer closeStore()
 		return appops.Run(ctx, args[1], stdin, stdout, svc)

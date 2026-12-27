@@ -31,9 +31,11 @@ func Run(ctx context.Context, op string, stdin io.Reader, stdout io.Writer, svc 
 func RunWithOptions(ctx context.Context, op string, stdin io.Reader, stdout io.Writer, svc service.App, opts Options) int {
 	reader := bufio.NewReader(stdin)
 	// One JSON object, read without waiting for stdin to close: the app's SSH
-	// channel can't half-close it, and watch keeps it open to signal the end.
+	// channel can't half-close it, and watch and keys-wait keep it open to
+	// signal the end.
 	b, err := readRequest(reader)
-	if err == nil && op != "watch" {
+	stream := op == "watch" || op == "keys-wait"
+	if err == nil && !stream {
 		// Reject what already arrived after the object, without blocking for more.
 		rest, _ := reader.Peek(reader.Buffered())
 		if len(bytes.TrimSpace(rest)) > 0 {
@@ -51,7 +53,7 @@ func RunWithOptions(ctx context.Context, op string, stdin io.Reader, stdout io.W
 	}
 	fail := func(err error) int {
 		e := model.AsError(err)
-		if op == "watch" {
+		if stream {
 			if json.NewEncoder(stdout).Encode(wire.WatchErrorLine{Type: "error", At: model.Time{Time: time.Now()}, Error: *e}) != nil {
 				return 0
 			}
@@ -94,6 +96,9 @@ func RunWithOptions(ctx context.Context, op string, stdin io.Reader, stdout io.W
 	}
 	if watch, ok := req.(*wire.WatchRequest); ok {
 		return watchStream(ctx, *watch, reader, stdout, svc, opts)
+	}
+	if wait, ok := req.(*wire.KeysWaitRequest); ok {
+		return keysWaitStream(ctx, *wait, reader, stdout, svc)
 	}
 	result, err := dispatch(ctx, req, svc)
 	if err != nil {

@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"io"
 
 	"github.com/LexingtonStanley/lugarn-comms/internal/model"
 	"github.com/LexingtonStanley/lugarn-comms/internal/wire"
@@ -37,6 +38,10 @@ type App interface {
 	// counts as app contact.
 	KeysExchange(context.Context, wire.KeysRequest) (wire.KeysWireResult, error)
 	KeysPull(context.Context, wire.KeysRequest) (wire.KeysItemsResult, error)
+	// KeysWait runs `lugarn-keys phone wait` (keys-wait). life is the phone's stdin
+	// after its request; emit gets each word as it arrives and must not block.
+	// Before ready a failure is an error; after it, the end or the verb's failure.
+	KeysWait(ctx context.Context, req wire.KeysWaitRequest, life io.Reader, emit func(wire.KeysWaitWord)) (wire.KeysWaitEnd, error)
 	Watch(context.Context, wire.WatchRequest, func(wire.WatchLine) error) error
 }
 

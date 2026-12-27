@@ -2,6 +2,7 @@ package broker
 
 import (
 	"context"
+	"io"
 
 	"github.com/LexingtonStanley/lugarn-comms/internal/keys"
 	"github.com/LexingtonStanley/lugarn-comms/internal/model"
@@ -34,4 +35,11 @@ func (b *Broker) KeysPull(ctx context.Context, r wire.KeysRequest) (wire.KeysIte
 		return wire.KeysItemsResult{}, err
 	}
 	return wire.KeysItemsResult{Items: items}, nil
+}
+
+// KeysWait runs keys-wait. The app front door doesn't open a store for it
+// (cmd/lugarn-comms), so it holds no database connection or lock while it
+// waits; the broker implements it too so every service answers it alike.
+func (b *Broker) KeysWait(ctx context.Context, _ wire.KeysWaitRequest, life io.Reader, emit func(wire.KeysWaitWord)) (wire.KeysWaitEnd, error) {
+	return b.opts.Keys.Wait(ctx, life, emit)
 }
