@@ -8,6 +8,7 @@ Checks, in order:
        app-ops/<op>[--x].request.json   app-ops.v1    #/$defs/Request   (op must equal <op>)
        app-ops/<op>[--x].response.json  app-ops.v1    #/$defs/Response  (op must equal <op>)
        app-ops/<name>.ndjson            app-ops.v1    #/$defs/WatchLine (each line)
+       app-ops/keys-wait[--x].ndjson    app-ops.v1    #/$defs/KeysWaitLine (each line)
        mcp/<tool>[--x].input.json       mcp-tools.v1  #/$defs/<Tool>Input
        mcp/<tool>[--x].output.json      mcp-tools.v1  #/$defs/<Tool>Output
        mcp/<tool>[--x].error.json       mcp-tools.v1  #/$defs/ToolError
@@ -98,7 +99,8 @@ for path in sorted(EXAMPLES.rglob("*")):
         if check(json.loads(path.read_text()), validator_for("team-spec.v1.schema.json"), rel):
             ok(rel)
     elif group == "app-ops" and name.endswith(".ndjson"):
-        v = validator_for("app-ops.v1.schema.json", "/$defs/WatchLine")
+        line_def = "KeysWaitLine" if base == "keys-wait" else "WatchLine"
+        v = validator_for("app-ops.v1.schema.json", f"/$defs/{line_def}")
         lines = [l for l in path.read_text().splitlines() if l.strip()]
         good = all(check(json.loads(l), v, f"{rel}:{i + 1}") for i, l in enumerate(lines))
         if good:
@@ -196,6 +198,25 @@ must_reject({"protocol": 1, "op": "keys-events", "ok": True, "result": {"wire": 
             resp_v, "keys-events answered with a single wire")
 must_reject({"protocol": 1, "op": "keys-submit", "ok": True, "result": {"wire": "QQ=="}},
             resp_v, "keys-submit answer with padding")
+
+# keys-wait: the envelope only; only the four words, an end with a known reason, or an error.
+if check({"protocol": 1, "op": "keys-wait", "request_id": "w"}, req_v, "keys-wait envelope"):
+    ok("accepts: keys-wait envelope")
+for label, extra in (("wire", {"wire": "QQ"}), ("team", {"team": "t1"}), ("after", {"after": "h.1"})):
+    must_reject({"protocol": 1, "op": "keys-wait", **extra}, req_v, f"keys-wait with {label}")
+wait_v = validator_for("app-ops.v1.schema.json", "/$defs/KeysWaitLine")
+at = "2026-12-27T19:40:00.112Z"
+for word in ("ready", "waiting", "beat", "knock"):
+    if check({"type": word, "at": at}, wait_v, f"keys-wait {word} line"):
+        ok(f"accepts: keys-wait {word} line")
+for label, line in (
+    ("unknown word", {"type": "nudge", "at": at}),
+    ("word with a payload", {"type": "knock", "at": at, "wire": "QQ"}),
+    ("end without a reason", {"type": "end", "at": at}),
+    ("end with an unknown reason", {"type": "end", "at": at, "reason": "crashed"}),
+    ("watch heartbeat", {"type": "heartbeat", "cursor": "h.1", "at": at}),
+):
+    must_reject(line, wait_v, f"keys-wait {label}")
 
 # Older brokers omit error, including on launch failure. Current errors still
 # require an Error object when reason is launch_failed, and null otherwise.

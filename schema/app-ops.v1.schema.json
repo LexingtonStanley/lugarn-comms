@@ -33,6 +33,7 @@
         "keys-submit",
         "keys-events",
         "keys-audit",
+        "keys-wait",
         "watch"
       ]
     },
@@ -162,6 +163,9 @@
         },
         {
           "$ref": "#/$defs/KeysAuditRequest"
+        },
+        {
+          "$ref": "#/$defs/KeysWaitRequest"
         }
       ]
     },
@@ -3197,6 +3201,91 @@
       },
       "required": [
         "items"
+      ],
+      "additionalProperties": false
+    },
+    "KeysWaitRequest": {
+      "description": "keys-wait's request: the envelope and nothing else. After it, each line the app writes on stdin is a sign of life; the broker passes each on to the verb as a bare newline.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/RequestEnvelope"
+        }
+      ],
+      "properties": {
+        "op": {
+          "const": "keys-wait"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "KeysWaitWord": {
+      "description": "The words of `lugarn-keys phone wait` that keys-wait passes on. Unsigned: they tell the phone only to go and look.",
+      "type": "string",
+      "enum": [
+        "ready",
+        "waiting",
+        "beat",
+        "knock"
+      ]
+    },
+    "KeysWaitEnd": {
+      "description": "Why a keys-wait that reached ready ended without an error.",
+      "type": "string",
+      "enum": [
+        "closed",
+        "stdin_closed",
+        "idle",
+        "stopped"
+      ]
+    },
+    "KeysWaitLine": {
+      "description": "One NDJSON line of keys-wait. Clients ignore a line whose type they don't know.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/KeysWaitWordLine"
+        },
+        {
+          "$ref": "#/$defs/KeysWaitEndLine"
+        },
+        {
+          "$ref": "#/$defs/WatchErrorLine"
+        }
+      ]
+    },
+    "KeysWaitWordLine": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/KeysWaitWord"
+        },
+        "at": {
+          "$ref": "common.v1.schema.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "type",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "KeysWaitEndLine": {
+      "description": "The last line of a keys-wait that reached ready and ended without an error.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "end"
+        },
+        "at": {
+          "$ref": "common.v1.schema.json#/$defs/Timestamp"
+        },
+        "reason": {
+          "$ref": "#/$defs/KeysWaitEnd"
+        }
+      },
+      "required": [
+        "type",
+        "at",
+        "reason"
       ],
       "additionalProperties": false
     }

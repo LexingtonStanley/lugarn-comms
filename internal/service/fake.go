@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"io"
 
 	"github.com/LexingtonStanley/lugarn-comms/internal/model"
 	"github.com/LexingtonStanley/lugarn-comms/internal/wire"
@@ -34,6 +35,7 @@ type Fake struct {
 	StartHerdrFunc      func(context.Context, wire.StartHerdrRequest) (wire.StartHerdrResult, error)
 	KeysExchangeFunc    func(context.Context, wire.KeysRequest) (wire.KeysWireResult, error)
 	KeysPullFunc        func(context.Context, wire.KeysRequest) (wire.KeysItemsResult, error)
+	KeysWaitFunc        func(context.Context, wire.KeysWaitRequest, io.Reader, func(wire.KeysWaitWord)) (wire.KeysWaitEnd, error)
 	WatchFunc           func(context.Context, wire.WatchRequest, func(wire.WatchLine) error) error
 	AuthenticateFunc    func(context.Context, string, *Token, model.Face) (Caller, error)
 	ToolSendFunc        func(context.Context, Caller, wire.SendInput) (wire.SendOutput, error)
@@ -203,6 +205,12 @@ func (f *Fake) ToolStop(ctx context.Context, caller Caller, req wire.StopInput) 
 		return f.ToolStopFunc(ctx, caller, req)
 	}
 	return wire.StopOutput{}, NotImplemented()
+}
+func (f *Fake) KeysWait(ctx context.Context, req wire.KeysWaitRequest, life io.Reader, emit func(wire.KeysWaitWord)) (wire.KeysWaitEnd, error) {
+	if f.KeysWaitFunc != nil {
+		return f.KeysWaitFunc(ctx, req, life, emit)
+	}
+	return "", NotImplemented()
 }
 func (f *Fake) Watch(ctx context.Context, req wire.WatchRequest, emit func(wire.WatchLine) error) error {
 	if f.WatchFunc != nil {

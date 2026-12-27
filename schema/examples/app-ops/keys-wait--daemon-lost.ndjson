@@ -1,0 +1,3 @@
+{"type":"ready","at":"2026-12-27T19:40:00.112Z"}
+{"type":"beat","at":"2026-12-27T19:40:30.114Z"}
+{"type":"error","at":"2026-12-27T19:40:52.640Z","error":{"code":"keys_unavailable","message":"Lugarn Keys isn't available on this computer","details":{"reason":"daemon_down"}}}

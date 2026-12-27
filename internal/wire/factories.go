@@ -48,6 +48,8 @@ func NewRequest(name string) any {
 		return new(StartHerdrRequest)
 	case "keys-hello", "keys-reply", "keys-submit", "keys-events", "keys-audit":
 		return new(KeysRequest)
+	case "keys-wait":
+		return new(KeysWaitRequest)
 	case "watch":
 		return new(WatchRequest)
 	}

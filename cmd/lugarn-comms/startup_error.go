@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"io"
+
 	"github.com/LexingtonStanley/lugarn-comms/internal/model"
 	"github.com/LexingtonStanley/lugarn-comms/internal/service"
 	"github.com/LexingtonStanley/lugarn-comms/internal/wire"
@@ -68,6 +70,9 @@ func (s errorService) KeysExchange(context.Context, wire.KeysRequest) (wire.Keys
 }
 func (s errorService) KeysPull(context.Context, wire.KeysRequest) (wire.KeysItemsResult, error) {
 	return wire.KeysItemsResult{}, s.err
+}
+func (s errorService) KeysWait(context.Context, wire.KeysWaitRequest, io.Reader, func(wire.KeysWaitWord)) (wire.KeysWaitEnd, error) {
+	return "", s.err
 }
 func (s errorService) Watch(context.Context, wire.WatchRequest, func(wire.WatchLine) error) error {
 	return s.err

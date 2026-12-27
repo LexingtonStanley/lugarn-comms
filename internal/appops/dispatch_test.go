@@ -116,7 +116,7 @@ func TestEveryOpDispatch(t *testing.T) {
 		return wire.KeysItemsResult{}, nil
 	}
 	for _, op := range (wire.OpName("")).Values() {
-		if op == "watch" {
+		if op == "watch" || op == "keys-wait" {
 			continue
 		}
 		t.Run(string(op), func(t *testing.T) {

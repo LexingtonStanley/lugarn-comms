@@ -161,7 +161,7 @@ func TestReadOps(t *testing.T) {
 	ctx := context.Background()
 	h, e := b.Hello(ctx, wire.HelloRequest{Protocols: []int64{2, 1}})
 	must(t, e)
-	if h.Host.Logind == nil || len(h.Capabilities) != 7 || !slices.Contains(h.Capabilities, "keys") {
+	if h.Host.Logind == nil || len(h.Capabilities) != 8 || !slices.Contains(h.Capabilities, "keys") || !slices.Contains(h.Capabilities, "keys-wait") {
 		t.Fatal(h)
 	}
 	_, e = b.Hello(ctx, wire.HelloRequest{Protocols: []int64{2}})

@@ -1,0 +1,5 @@
+{
+  "protocol": 1,
+  "op": "keys-wait",
+  "request_id": "w-01"
+}
