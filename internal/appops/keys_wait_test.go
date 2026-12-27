@@ -222,11 +222,13 @@ func (w *failingWriter) Write(p []byte) (int, error) {
 
 // A broken stdout cancels the wait (which kills the verb), and nothing more is written.
 func TestKeysWaitBrokenStdout(t *testing.T) {
+	cancelled := false
 	fake := waitFake(func(ctx context.Context, _ io.Reader, emit func(wire.KeysWaitWord)) (wire.KeysWaitEnd, error) {
 		emit(wire.KeysWaitWordReady)
 		emit(wire.KeysWaitWordKnock)
 		select {
 		case <-ctx.Done():
+			cancelled = true
 			return wire.KeysWaitEndStopped, nil
 		case <-time.After(10 * time.Second):
 			return "", errors.New("not cancelled")
@@ -235,6 +237,9 @@ func TestKeysWaitBrokenStdout(t *testing.T) {
 	w := &failingWriter{}
 	if code := Run(context.Background(), "keys-wait", strings.NewReader(waitRequest), w, fake); code != 0 {
 		t.Fatalf("exit %d", code)
+	}
+	if !cancelled {
+		t.Fatal("the broken stdout didn't cancel the wait")
 	}
 	if w.writes != 2 {
 		t.Fatalf("%d writes after the pipe broke", w.writes-2)

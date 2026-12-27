@@ -2037,7 +2037,8 @@ The phone's keys can't sign while it's locked, and reading Keys' requests needs 
 So Lugarn Keys has a verb that only says "something new is here": `lugarn-keys phone wait`.
 `keys-wait` carries it over SSH, so a locked phone can learn when to go and look. `hello`
 lists the `keys-wait` capability. An older broker lacks it, and answers `app keys-wait`
-with one ordinary JSON response, `invalid_request` ("unknown app op"). The `keys` capability keeps its meaning: the five ops above.
+with one ordinary JSON response, `invalid_request` ("unknown app op"). The `keys`
+capability keeps its meaning: the five ops above.
 
 **The lines are unsigned.** Nothing proves they came from the daemon: the transport, the
 broker, or anything that can write to the verb's stdout could forge or drop them. So the
@@ -2103,11 +2104,11 @@ Running the verb:
   usual. If `ready` comes instead, the broker writes it and then `end` (`stdin_closed`).
   The 15-second bound still applies, and the group is killed when the verb ends.
 - The app's EOF after `ready`, a broken stdout, the idle backstop or a signal to the broker
-  kills the verb's whole process group, then the broker exits. A leftover waiter would hold one of the
-  daemon's eight places. If the SSH connection vanishes without an EOF, no more lines arrive,
-  and the verb ends itself after 90 seconds (the broker's backstop at 100). If the broker
-  itself is killed outright, the verb's stdin, a pipe only the broker held, reaches EOF, and
-  the verb ends itself.
+  kills the verb's whole process group, then the broker exits. A leftover waiter would hold
+  one of the daemon's eight places. If the SSH connection vanishes without an EOF, no more
+  lines arrive, and the verb ends itself after 90 seconds (the broker's backstop at 100). If
+  the broker itself is killed outright, the verb's stdin, a pipe only the broker held,
+  reaches EOF, and the verb ends itself.
 - A broken stdout is an error the broker acts on, not a signal that kills it. Lines are
   written apart from the wait, so a stdout that stops taking them can't hold the verb up: 64
   unwritten lines count as a broken stdout.

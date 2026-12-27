@@ -80,6 +80,8 @@ func (r Runner) Wait(ctx context.Context, life io.Reader, emit func(wire.KeysWai
 	if r.Idle > 0 {
 		idleBound = r.Idle
 	}
+	// Cancelling ctx (the broker told to stop) kills the verb's group through
+	// os/exec's Cancel, and its exit then reads as stopped.
 	runCtx, kill := context.WithCancel(ctx)
 	defer kill()
 	quit := make(chan struct{})
@@ -198,9 +200,6 @@ loop:
 				timedOut = true
 				break loop
 			}
-		case <-ctx.Done():
-			why = wire.KeysWaitEndStopped
-			break loop
 		case waitErr = <-exited:
 			exited = nil
 			break loop
