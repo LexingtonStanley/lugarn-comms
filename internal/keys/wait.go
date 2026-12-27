@@ -19,10 +19,11 @@ import (
 const Wait Inner = "wait"
 
 const (
-	// ReadyBound bounds the wait for the verb's ready line. A Keys too old to
-	// know wait answers its 404 only after the daemon's 5 s body drain, so the
-	// bound sits clearly above that: too old must never read as a timeout.
-	ReadyBound = 10 * time.Second
+	// ReadyBound bounds the wait for the verb's ready line. The verb gives up
+	// by itself after 10 s with exit 69, and a Keys too old to know wait
+	// answers its 404 after its daemon's 5 s body drain. The bound sits
+	// clearly above both, so comms never kills a verb about to say why.
+	ReadyBound = 15 * time.Second
 	// IdleBound ends a wait when the phone has written no line for this long.
 	// The verb ends itself after 90 s without one; this backstop, above it,
 	// frees the daemon's place even if a verb doesn't.
@@ -153,6 +154,8 @@ func (r Runner) Wait(ctx context.Context, life io.Reader, emit func(wire.KeysWai
 	idle := time.NewTimer(idleBound)
 	defer idle.Stop()
 	ready := false
+	lifeOver := lifeEnded
+	stdinClosed := false
 	var why wire.KeysWaitEnd
 	timedOut := false
 	var waitErr error
@@ -165,15 +168,28 @@ loop:
 				ready = true
 				readyTimer.Stop()
 				emit(w)
+				if stdinClosed {
+					// The phone left before ready: say ready, then end.
+					why = wire.KeysWaitEndStdinClosed
+					break loop
+				}
 			case ready && w != wire.KeysWaitWordReady:
 				emit(w)
 			}
 			// Before ready nothing else counts; a second ready is dropped.
 		case <-seen:
 			idle.Reset(idleBound)
-		case <-lifeEnded:
-			why = wire.KeysWaitEndStdinClosed
-			break loop
+		case <-lifeOver:
+			if ready {
+				why = wire.KeysWaitEndStdinClosed
+				break loop
+			}
+			// Before ready the verb still waits for its daemon's answer after
+			// stdin's EOF, so a refusal is reported: close its stdin and let
+			// it answer, within the ready bound.
+			lifeOver = nil
+			stdinClosed = true
+			_ = stdin.Close()
 		case <-idle.C:
 			why = wire.KeysWaitEndIdle
 			break loop

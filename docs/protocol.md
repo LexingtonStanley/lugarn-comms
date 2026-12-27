@@ -2093,11 +2093,17 @@ Running the verb:
   sustained 1 line or 256 bytes a second, the verb is killed and the wait fails with
   `internal` (`keys_output`).
 - Stderr is read up to 4 KiB for the matches below, then discarded.
-- Before `ready` the wait is bounded at 10 seconds. A Keys too old to know `wait` answers
-  after its daemon's 5-second body drain, so the bound sits above that. After `ready` there
-  is no run bound: a wait lasts until it ends as above.
-- The app's EOF, a broken stdout, the idle backstop or a signal to the broker kills the
-  verb's whole process group, then the broker exits. A leftover waiter would hold one of the
+- Before `ready` the wait is bounded at 15 seconds. The verb gives up by itself after 10
+  seconds with exit 69, and a Keys too old to know `wait` answers after its daemon's
+  5-second body drain, so the bound sits clearly above both: the broker never kills a verb
+  that was about to say why. After `ready` there is no run bound: a wait lasts until it
+  ends as above.
+- The app's EOF before `ready` closes the verb's stdin but doesn't kill it: the verb still
+  waits for its daemon's answer, so a refusal reaches the app (if it's still reading) as
+  usual. If `ready` comes instead, the broker writes it and then `end` (`stdin_closed`).
+  The 15-second bound still applies, and the group is killed when the verb ends.
+- The app's EOF after `ready`, a broken stdout, the idle backstop or a signal to the broker
+  kills the verb's whole process group, then the broker exits. A leftover waiter would hold one of the
   daemon's eight places. If the SSH connection vanishes without an EOF, no more lines arrive,
   and the verb ends itself after 90 seconds (the broker's backstop at 100). If the broker
   itself is killed outright, the verb's stdin, a pipe only the broker held, reaches EOF, and
@@ -2119,10 +2125,11 @@ Errors before `ready`, each one `error` line. Each `message` is fixed text per o
 | Exit 1, stderr starting `lugarn-keys phone wait: 404` and then a space, a newline or nothing: a Keys too old to know `wait` | `keys_unavailable`, `details.reason: too_old` |
 | Exit 64 | `internal`, `details.cause: keys_usage` |
 | Exit 0, any other exit or stderr, or death by a signal | `internal`, `details.cause: keys_output` |
-| No `ready` within 10 seconds | `timeout` (exit 43), `details.seconds: 10` |
+| No `ready` within 15 seconds | `timeout` (exit 43), `details.seconds: 15` |
 
 After `ready`, an ending other than `end` is one `error` line: exit 69 (the verb lost its
-daemon: a crash or a kill) is `keys_unavailable` (`daemon_down`); a flood, another exit or
+daemon: a crash or a kill, nothing from it for 100 seconds, or anything from it but the
+four words) is `keys_unavailable` (`daemon_down`); a flood, another exit or
 a signal is `internal` (`keys_output`). The app tells these three apart: `too_old` means
 "update Lugarn Keys", `waiters_full` means "too many waiters: close one", and `daemon_down`
 means "start Lugarn Keys".
@@ -3010,20 +3017,26 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     unlogged, since the line comes from outside comms. Janus fixed the exits on 27 Dec: before
     `ready`, 69 is the daemon down, 1 with `400 waiters_full` or `400 inside_agent` a refusal,
     1 with `404` a Keys too old to know `wait` (today's release, after its daemon's 5 s body
-    drain), 64 usage; after it, 0 is an ordinary close and 69 a lost daemon. Where that was
-    silent:
+    drain), 64 usage; after it, 0 is an ordinary close and 69 a lost daemon. Janus's
+    build (`knock`, 27 Dec) added three facts: the verb gives up before `ready` after 10 s
+    with exit 69; after `ready` it exits 69 when its daemon is silent for 100 s or sends
+    anything but the four words; and at stdin's EOF before its daemon answers, it still
+    waits for the answer. Where all that was silent:
     - Too old is `keys_unavailable` with a new reason, `too_old`, not a new code: the fix
       (update Keys) is on the same footing as `not_installed`, and `reason` was already
       the open field the app reads.
     - Lines follow `watch`'s NDJSON: `{type, at}` per word, watch's `error` line, and a new
       `end` line with a `reason`, so the app tells the daemon's normal close from a crash
       (an `error`) and from comms ending it.
-    - Bounds: 10 s before `ready`, clear of the too-old 5 s; none after. Lines over 64
+    - Bounds: 15 s before `ready`, clear of the verb's own 10 s and the too-old 5 s; none
+      after. Lines over 64
       bytes are dropped (the longest word is 7); a burst past 32 lines or 4 KiB, or
       sustained past 1 line or 256 bytes a second, kills the verb: an honest verb writes
       about one short line every 10 to 30 s. A partial last line is dropped.
     - Every newline on stdin after the request's closing brace is one bare newline to the
       verb, including the request line's own. Janus: any line counts.
+    - The app's EOF before `ready` closes the verb's stdin and lets it answer within the
+      bound, so a refusal is still said; after `ready` it kills the group at once.
     - A 100 s backstop without a phone line ends the wait even if a verb doesn't honour its
       own 90 s, so a vanished SSH connection frees the daemon's place.
     - The broker catches SIGHUP and SIGPIPE for this op. An uncaught SIGPIPE on a broken

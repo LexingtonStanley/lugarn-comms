@@ -324,14 +324,38 @@ func TestWaitStdinEOFEndsGroup(t *testing.T) {
 	}
 }
 
-// EOF before ready ends it too, with no error and no word.
+// Before ready, the phone's EOF closes the verb's stdin but lets it answer,
+// as the real verb does: a refusal still reaches the phone, as does ready
+// (followed at once by the end); a verb that never answers meets the bound.
+// Each way, nothing is left running.
 func TestWaitStdinEOFBeforeReady(t *testing.T) {
-	v := setupFake(t, "wait").script(`ignore-eof`, `child`, `mark started`, `hold`)
-	w := startWait(t, v, quick, context.Background())
-	v.await("started")
-	_ = w.phone.Close()
-	w.wantEnd(wire.KeysWaitEndStdinClosed)
-	w.wantWords()
+	for _, tc := range []struct {
+		name  string
+		steps []string
+		end   wire.KeysWaitEnd
+		code  model.ErrorCode
+		words []wire.KeysWaitWord
+	}{
+		{"refused", []string{`err "lugarn-keys phone wait: 400 waiters_full\n"`, `exit 1`}, "", model.ErrorKeysRefused, nil},
+		{"daemon down", []string{`exit 69`}, "", model.ErrorKeysUnavailable, nil},
+		{"ready", []string{`out "ready\n"`, `hold`}, wire.KeysWaitEndStdinClosed, "", []wire.KeysWaitWord{ready}},
+		{"no answer", []string{`hold`}, "", model.ErrorTimeout, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			steps := append([]string{`ignore-eof`, `child`, `mark started`, `await-eof`, `mark eof`}, tc.steps...)
+			v := setupFake(t, "wait").script(steps...)
+			w := startWait(t, v, Runner{Bound: 2 * time.Second}, context.Background())
+			v.await("started")
+			_ = w.phone.Close()
+			v.await("eof")
+			if tc.code != "" {
+				w.wantErr(tc.code, "", "")
+			} else {
+				w.wantEnd(tc.end)
+			}
+			w.wantWords(tc.words...)
+		})
+	}
 }
 
 // Cancelling (the broker's signal) ends the group, before or after ready.
@@ -392,18 +416,20 @@ func TestWaitReadyTimeout(t *testing.T) {
 	w.wantWords()
 }
 
-func TestWaitReadyBoundOverTooOld(t *testing.T) {
-	// Today's Keys answers wait's 404 after its daemon's 5 s body drain.
-	if ReadyBound < 8*time.Second || ReadyBound > 15*time.Second {
-		t.Fatalf("ReadyBound %v isn't clearly above the 5 s a too-old Keys takes", ReadyBound)
+func TestWaitReadyBoundOverTheVerbs(t *testing.T) {
+	// Today's Keys answers wait's 404 after its daemon's 5 s body drain, and
+	// the new verb gives up by itself after 10 s with exit 69.
+	if ReadyBound < 13*time.Second || ReadyBound > 20*time.Second {
+		t.Fatalf("ReadyBound %v isn't clearly above the verb's own 10 s", ReadyBound)
 	}
 }
 
 // Each failure before ready is one error, by the verb's exit (Janus, 27 Dec).
 func TestWaitFailuresBeforeReady(t *testing.T) {
-	// The too-old fake answers after half the test bound, as today's Keys
-	// answers after 5 s of the real 10 s: too old must never be a timeout.
-	r := Runner{Bound: 2 * time.Second}
+	// Scaled to a 3 s test bound as the real ones are to 15 s: the too-old
+	// fake answers after a third of it (today's Keys, 5 s), and the verb gives
+	// up by itself after two thirds (10 s). Neither may read as a timeout.
+	r := Runner{Bound: 3 * time.Second}
 	for _, tc := range []struct {
 		name       string
 		steps      []string
@@ -412,6 +438,7 @@ func TestWaitFailuresBeforeReady(t *testing.T) {
 	}{
 		{"daemon down", []string{`err "lugarn-keys phone: the daemon isn't answering: ` + canary + `\n"`, `exit 69`}, model.ErrorKeysUnavailable, "reason", "daemon_down"},
 		{"waiters full", []string{`err "lugarn-keys phone wait: 400 waiters_full\n"`, `exit 1`}, model.ErrorKeysRefused, "keys_code", "waiters_full"},
+		{"verb gives up", []string{`sleep 2000`, `exit 69`}, model.ErrorKeysUnavailable, "reason", "daemon_down"},
 		{"inside agent", []string{`err "lugarn-keys phone wait: 400 inside_agent\n"`, `exit 1`}, model.ErrorKeysRefused, "keys_code", "inside_agent"},
 		{"too old", []string{`sleep 1000`, `err "lugarn-keys phone wait: 404 404 page not found\n"`, `exit 1`}, model.ErrorKeysUnavailable, "reason", "too_old"},
 		{"too old, bare", []string{`err "lugarn-keys phone wait: 404 "`, `exit 1`}, model.ErrorKeysUnavailable, "reason", "too_old"},
@@ -477,4 +504,25 @@ func TestWaitTwoAtOnce(t *testing.T) {
 	_ = b.phone.Close()
 	a.wantEnd(wire.KeysWaitEndStdinClosed)
 	b.wantEnd(wire.KeysWaitEndStdinClosed)
+}
+
+// The line bound is what keeps a newline-free line from growing the buffer:
+// the relay never holds more than MaxWaitLine bytes of one, however long.
+func TestWaitLineBufferBound(t *testing.T) {
+	quit := make(chan struct{})
+	defer close(quit)
+	o := &waitOutput{quit: quit, kill: func() {}}
+	o.lines = bucket{tokens: floodLines, max: floodLines, rate: floodLineRate}
+	o.bytes = bucket{tokens: 1 << 20, max: 1 << 20}
+	for i := 0; i < 64; i++ {
+		if _, err := o.Write([]byte(strings.Repeat("knock", 200))); err != nil {
+			t.Fatal(err)
+		}
+		if len(o.line) > MaxWaitLine {
+			t.Fatalf("holding %d bytes of one line", len(o.line))
+		}
+	}
+	if !o.long {
+		t.Fatal("the line wasn't marked as too long")
+	}
 }

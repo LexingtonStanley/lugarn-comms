@@ -182,6 +182,7 @@ func fake(mode string) int {
 //	signal                die by a signal
 //	exit <code>
 //	ignore-eof
+//	await-eof             until stdin's EOF (after ignore-eof)
 func fakeWait(dir string) int {
 	argv, _ := json.Marshal(os.Args)
 	_ = os.WriteFile(filepath.Join(dir, "argv.json"), argv, 0o600)
@@ -189,6 +190,7 @@ func fakeWait(dir string) int {
 	_ = os.WriteFile(filepath.Join(dir, "verb."+pid), nil, 0o600)
 	script, _ := os.ReadFile(filepath.Join(dir, "script"))
 	var ignoreEOF atomic.Bool
+	eof := make(chan struct{})
 	go func() {
 		life, _ := os.OpenFile(filepath.Join(dir, "life."+pid), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		buf := make([]byte, 4096)
@@ -199,6 +201,7 @@ func fakeWait(dir string) int {
 				if !ignoreEOF.Load() {
 					os.Exit(0)
 				}
+				close(eof)
 				return
 			}
 		}
@@ -254,6 +257,8 @@ func fakeWait(dir string) int {
 		case "exit":
 			code, _ := strconv.Atoi(rest)
 			return code
+		case "await-eof":
+			<-eof
 		case "ignore-eof":
 			ignoreEOF.Store(true)
 		}
