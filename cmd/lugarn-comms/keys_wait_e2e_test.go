@@ -253,7 +253,7 @@ func TestBinaryKeysWait(t *testing.T) {
 			{"full", withFake, "keys_refused", "keys_code", "waiters_full", 50},
 			{"agent", withFake, "keys_refused", "keys_code", "inside_agent", 50},
 			{"down", withFake, "keys_unavailable", "reason", "daemon_down", 51},
-			// Today's Keys answers wait's 404 after 5 s, inside the 10 s bound.
+			// Today's Keys answers wait's 404 after 5 s, inside the 15 s bound.
 			{"too_old", withFake, "keys_unavailable", "reason", "too_old", 51},
 			{"ok", probeSearch, "keys_unavailable", "reason", "not_installed", 51},
 		} {
@@ -315,8 +315,8 @@ func TestBinaryKeysWait(t *testing.T) {
 		f, work := fresh(withFake)
 		a := startWaiter(t, f, work, "ok")
 		b := startWaiter(t, f, work, "ok")
-		a.want("ready", "waiting")
-		b.want("ready", "waiting")
+		a.opened()
+		b.opened()
 		if n := len(pids(t, work, "verb")); n != 2 {
 			t.Fatalf("%d verbs", n)
 		}
