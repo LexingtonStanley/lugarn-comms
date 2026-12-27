@@ -2080,8 +2080,8 @@ doesn't know. `end`'s `reason`:
 - `stopped`: the broker was told to stop (SIGINT, SIGTERM or SIGHUP).
 
 Exit status: the error's code after an `error` line; otherwise 0. That covers an `end` line,
-and the cases where nothing more is written: stdout broke, or stdin closed or the broker was
-stopped before `ready`.
+and the two cases where nothing more is written: stdout broke, or the broker was stopped
+before `ready`.
 
 Running the verb:
 
