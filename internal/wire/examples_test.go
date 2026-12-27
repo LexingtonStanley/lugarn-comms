@@ -42,6 +42,8 @@ func TestExamplesRoundTrip(t *testing.T) {
 					var v any
 					if folder == "app-ops" {
 						switch {
+						case strings.HasPrefix(filepath.Base(file), "keys-wait") && strings.HasSuffix(file, ".ndjson"):
+							v, err = DecodeKeysWaitLine(b)
 						case strings.HasSuffix(file, ".ndjson"):
 							v, err = DecodeWatchLine(b)
 						case strings.HasSuffix(file, ".request.json"):

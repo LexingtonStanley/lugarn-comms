@@ -30,11 +30,12 @@ const (
 	OpNameKeysSubmit      OpName = "keys-submit"
 	OpNameKeysEvents      OpName = "keys-events"
 	OpNameKeysAudit       OpName = "keys-audit"
+	OpNameKeysWait        OpName = "keys-wait"
 	OpNameWatch           OpName = "watch"
 )
 
 func (OpName) Values() []OpName {
-	return []OpName{OpNameAdoptTeam, OpNameBringOntoComms, OpNameForgetTeam, OpNameHello, OpNameApplyTeam, OpNameGetTeam, OpNameStartTeam, OpNameStopTeam, OpNameStatus, OpNameMembers, OpNameTimeline, OpNameSend, OpNameContinueBudget, OpNameResolveDelivery, OpNameHold, OpNameOpenTerminal, OpNameReturnHeadless, OpNameStopMember, OpNameWorktrees, OpNameRemoveWorktrees, OpNameStartHerdr, OpNameKeysHello, OpNameKeysReply, OpNameKeysSubmit, OpNameKeysEvents, OpNameKeysAudit, OpNameWatch}
+	return []OpName{OpNameAdoptTeam, OpNameBringOntoComms, OpNameForgetTeam, OpNameHello, OpNameApplyTeam, OpNameGetTeam, OpNameStartTeam, OpNameStopTeam, OpNameStatus, OpNameMembers, OpNameTimeline, OpNameSend, OpNameContinueBudget, OpNameResolveDelivery, OpNameHold, OpNameOpenTerminal, OpNameReturnHeadless, OpNameStopMember, OpNameWorktrees, OpNameRemoveWorktrees, OpNameStartHerdr, OpNameKeysHello, OpNameKeysReply, OpNameKeysSubmit, OpNameKeysEvents, OpNameKeysAudit, OpNameKeysWait, OpNameWatch}
 }
 func (v OpName) Valid() bool {
 	for _, item := range v.Values() {
@@ -144,6 +145,52 @@ func (ToolName) Values() []ToolName {
 	return []ToolName{ToolNameSend, ToolNameReply, ToolNameInbox, ToolNameTeam, ToolNameSpawn, ToolNameStop}
 }
 func (v ToolName) Valid() bool {
+	for _, item := range v.Values() {
+		if v == item {
+			return true
+		}
+	}
+	return false
+}
+
+// KeysWaitWord is the v1 KeysWaitWord enum: the words of `lugarn-keys phone
+// wait` that keys-wait passes on, absent from internal/model.
+type KeysWaitWord string
+
+const (
+	KeysWaitWordReady   KeysWaitWord = "ready"
+	KeysWaitWordWaiting KeysWaitWord = "waiting"
+	KeysWaitWordBeat    KeysWaitWord = "beat"
+	KeysWaitWordKnock   KeysWaitWord = "knock"
+)
+
+func (KeysWaitWord) Values() []KeysWaitWord {
+	return []KeysWaitWord{KeysWaitWordReady, KeysWaitWordWaiting, KeysWaitWordBeat, KeysWaitWordKnock}
+}
+func (v KeysWaitWord) Valid() bool {
+	for _, item := range v.Values() {
+		if v == item {
+			return true
+		}
+	}
+	return false
+}
+
+// KeysWaitEnd is the v1 KeysWaitEnd enum: why a keys-wait that reached ready
+// ended without an error, absent from internal/model.
+type KeysWaitEnd string
+
+const (
+	KeysWaitEndClosed      KeysWaitEnd = "closed"
+	KeysWaitEndStdinClosed KeysWaitEnd = "stdin_closed"
+	KeysWaitEndIdle        KeysWaitEnd = "idle"
+	KeysWaitEndStopped     KeysWaitEnd = "stopped"
+)
+
+func (KeysWaitEnd) Values() []KeysWaitEnd {
+	return []KeysWaitEnd{KeysWaitEndClosed, KeysWaitEndStdinClosed, KeysWaitEndIdle, KeysWaitEndStopped}
+}
+func (v KeysWaitEnd) Valid() bool {
 	for _, item := range v.Values() {
 		if v == item {
 			return true

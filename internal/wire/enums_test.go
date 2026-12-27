@@ -28,6 +28,8 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"app-ops.v1.schema.json", "GitState", strs(GitState("").Values())},
 		{"app-ops.v1.schema.json", "WorktreeRefusal", strs(WorktreeRefusal("").Values())},
 		{"app-ops.v1.schema.json", "BranchOutcome", strs(BranchOutcome("").Values())},
+		{"app-ops.v1.schema.json", "KeysWaitWord", strs(KeysWaitWord("").Values())},
+		{"app-ops.v1.schema.json", "KeysWaitEnd", strs(KeysWaitEnd("").Values())},
 		{"mcp-tools.v1.schema.json", "ToolName", strs(ToolName("").Values())},
 	} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "schema", tc.file))
