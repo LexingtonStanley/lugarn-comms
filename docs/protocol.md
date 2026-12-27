@@ -1629,8 +1629,8 @@ after v1 (decision 63).
 The app runs `lugarn-comms app <op>` over SSH exec, writes one JSON request to stdin, and
 reads one JSON response from stdout. The broker reads exactly one JSON object and answers
 without waiting for stdin to close, since the app's SSH channel can't half-close it. Data
-that has already arrived after the object is `invalid_request`. `watch` instead writes
-NDJSON lines until its stdin closes. Schema: `app-ops.v1.schema.json`. Examples: `schema/examples/app-ops/`.
+that has already arrived after the object is `invalid_request`. `watch` and `keys-wait`
+instead write NDJSON lines until their stdin closes. Schema: `app-ops.v1.schema.json`. Examples: `schema/examples/app-ops/`.
 
 **Request envelope:** `protocol` (integer, required), `op` (required; must equal the argv op,
 else `invalid_request`), `request_id` (optional string, echoed back), then the op's fields.
@@ -1666,11 +1666,12 @@ no valid response (a crash).
 | `remove-worktrees` |                      |                  | when git is done                |
 | `start-herdr`      |                      |                  | when Herdr answers (≤ 15 s)     |
 | `keys-hello`, `keys-reply`, `keys-submit`, `keys-events`, `keys-audit` | | | when `lugarn-keys` answers (≤ 100 s) |
+| `keys-wait`        |                      |                  | streams                         |
 | `watch`            |                      |                  | streams                         |
 
 The `keys-*` ops name no team, need neither a running team nor a runner, and aren't app
 contact: they leave every team's `last_app_contact_at` alone
-([keys-*](#keys-hello-keys-reply-keys-submit-keys-events-keys-audit)).
+([keys-*](#keys-hello-keys-reply-keys-submit-keys-events-keys-audit), [keys-wait](#keys-wait)).
 
 Every op that names a team can fail with `not_found`; every op that names a member by id, with
 `unknown_member`; any op, with `invalid_request`, `unsupported_version` or `internal`. The
@@ -1691,7 +1692,8 @@ Result:
   see [Herdr backends](#herdr-backends)), `member-model` (the spec takes `members[].model`;
   v0.1.4), `runner-version` (`TeamStatus.runner.version` is present; v0.1.5), `keys` (all
   five [keys-*](#keys-hello-keys-reply-keys-submit-keys-events-keys-audit) ops are built;
-  after v0.1.5). Clients ignore unknown flags;
+  after v0.1.5), `keys-wait` ([keys-wait](#keys-wait) is built; after v0.1.6). Clients
+  ignore unknown flags;
 - `host`: `id`, `os`, `arch`, `hostname`, `state_dir`, and `logind`: on Linux with
   systemd-logind, `kill_user_processes` (logind's `KillUserProcesses`) and `linger` (the
   user's `Linger`); null elsewhere or when `loginctl` can't say. With `kill_user_processes`
@@ -2029,6 +2031,105 @@ status, whatever reached stdout is discarded, even from a descendant writing aft
 exited. The app turns `keys_refused` into the daemon's reason, `keys_unavailable` into
 "install Lugarn Keys" or "start it", and everything else into an unreachable relay.
 
+### keys-wait
+
+The phone's keys can't sign while it's locked, and reading Keys' requests needs a signature.
+So Lugarn Keys has a verb that only says "something new is here": `lugarn-keys phone wait`.
+`keys-wait` carries it over SSH, so a locked phone can learn when to go and look. `hello`
+lists the `keys-wait` capability. An older broker lacks it, and answers `app keys-wait`
+with one ordinary JSON response, `invalid_request` ("unknown app op"). The `keys` capability keeps its meaning: the five ops above.
+
+**The lines are unsigned.** Nothing proves they came from the daemon: the transport, the
+broker, or anything that can write to the verb's stdout could forge or drop them. So the
+phone uses them only to show "go and look", and then reads through `keys-events`, whose
+answers are signed. A forged knock costs the person a look; a dropped one delays it until
+the next look. No line carries data, and the broker passes on only the four words it knows,
+dropping every other line without logging or repeating it: the line comes from outside
+comms, and a word the phone doesn't know can't mean anything to it yet. A newer word needs
+a newer broker, and the phone tells that broker by a new capability.
+
+Request: the envelope and nothing else. Any other field is `invalid_request`.
+
+After the request, every line the app writes on stdin is a sign of life: the newline ending
+the request's own line counts, and so does a bare newline. The broker passes each one on as
+one bare newline, never the app's bytes, so nothing else reaches the verb. The verb ends
+itself after 90 seconds without one, so the app writes a line at least every 30 seconds
+(for instance, after each `beat`).
+
+Output: NDJSON, one line at a time, each written as it arrives:
+
+| Line | Meaning |
+| ---- | ------- |
+| `{"type":"ready","at":…}` | The daemon has the waiter. Always first, at most once. |
+| `{"type":"waiting","at":…}` | Keys' word, passed on as is. At most once, straight after `ready`. |
+| `{"type":"beat","at":…}` | The daemon is still there, every 30 seconds. |
+| `{"type":"knock","at":…}` | Something new is here: go and look. At most one every 10 seconds. |
+| `{"type":"end","at":…,"reason":…}` | The last line of a wait that reached `ready` and ended without an error. |
+| `{"type":"error","at":…,"error":{…}}` | The last line of a wait that failed, before or after `ready` (watch's error line). |
+
+`at` is the broker's clock when it wrote the line. The app ignores a line whose `type` it
+doesn't know. `end`'s `reason`:
+
+- `closed`: the verb ended normally (exit 0). Its daemon closed the waiter after 12 hours or
+  while stopping cleanly, or the verb saw 90 seconds without a line. The app opens a new
+  wait if it still wants one.
+- `stdin_closed`: the app's stdin closed.
+- `idle`: no line from the app for 100 seconds. The verb should have ended at 90; this
+  backstop frees the daemon's place if it didn't.
+- `stopped`: the broker was told to stop (SIGINT, SIGTERM or SIGHUP).
+
+Exit status: the error's code after an `error` line; otherwise 0. That covers an `end` line,
+and the cases where nothing more is written: stdout broke, or stdin closed or the broker was
+stopped before `ready`.
+
+Running the verb:
+
+- `lugarn-keys` is found as for the other `keys-*` ops, executed directly with argv exactly
+  `[lugarn-keys, phone, wait]`, in its own process group (POSIX).
+- Only exact lines `ready`, `waiting`, `beat` and `knock` pass; a second `ready`, and
+  anything before `ready`, is dropped. A line over 64 bytes is dropped whole, and a line
+  still unfinished when the verb exits is dropped. The verb writes about one short line every
+  10 to 30 seconds, so the bounds sit far above it: past a burst of 32 lines or 4 KiB, or a
+  sustained 1 line or 256 bytes a second, the verb is killed and the wait fails with
+  `internal` (`keys_output`).
+- Stderr is read up to 4 KiB for the matches below, then discarded.
+- Before `ready` the wait is bounded at 10 seconds. A Keys too old to know `wait` answers
+  after its daemon's 5-second body drain, so the bound sits above that. After `ready` there
+  is no run bound: a wait lasts until it ends as above.
+- The app's EOF, a broken stdout, the idle backstop or a signal to the broker kills the
+  verb's whole process group, then the broker exits. A leftover waiter would hold one of the
+  daemon's eight places. If the SSH connection vanishes without an EOF, no more lines arrive,
+  and the verb ends itself after 90 seconds (the broker's backstop at 100). If the broker
+  itself is killed outright, the verb's stdin, a pipe only the broker held, reaches EOF, and
+  the verb ends itself.
+- A broken stdout is an error the broker acts on, not a signal that kills it. Lines are
+  written apart from the wait, so a stdout that stops taking them can't hold the verb up: 64
+  unwritten lines count as a broken stdout.
+- It names no team, needs no runner and isn't app contact. It opens no store, so it holds no
+  database connection or lock while it waits, and any number can run at once. It doesn't
+  fail when the store can't be opened.
+
+Errors before `ready`, each one `error` line. Each `message` is fixed text per outcome:
+
+| The verb | Error |
+| -------- | ----- |
+| No `lugarn-keys` on `PATH`, or one that can't be started | `keys_unavailable` (exit 51), `details.reason: not_installed` |
+| Exit 69: its daemon is down or doesn't answer | `keys_unavailable`, `details.reason: daemon_down` |
+| Exit 1, stderr exactly `lugarn-keys phone wait: 400 <code>\n`, `<code>` as for the other ops | `keys_refused` (exit 50), `details.keys_code: <code>`. Keys' codes today: `waiters_full` (all 8 places taken), `inside_agent` (called from an agent's session) |
+| Exit 1, stderr starting `lugarn-keys phone wait: 404` and then a space, a newline or nothing: a Keys too old to know `wait` | `keys_unavailable`, `details.reason: too_old` |
+| Exit 64 | `internal`, `details.cause: keys_usage` |
+| Exit 0, any other exit or stderr, or death by a signal | `internal`, `details.cause: keys_output` |
+| No `ready` within 10 seconds | `timeout` (exit 43), `details.seconds: 10` |
+
+After `ready`, an ending other than `end` is one `error` line: exit 69 (the verb lost its
+daemon: a crash or a kill) is `keys_unavailable` (`daemon_down`); a flood, another exit or
+a signal is `internal` (`keys_output`). The app tells these three apart: `too_old` means
+"update Lugarn Keys", `waiters_full` means "too many waiters: close one", and `daemon_down`
+means "start Lugarn Keys".
+
+Examples: `schema/examples/app-ops/keys-wait.ndjson`, `keys-wait--too-old.ndjson`,
+`keys-wait--full.ndjson`, `keys-wait--daemon-lost.ndjson`.
+
 ### watch
 
 Request: `team` (optional; absent means every team, plus host-level events), `after`
@@ -2240,9 +2341,9 @@ The plan's `unsupported-version` is `unsupported_version` here.
 | `lease_conflict`      | 40   | The lease isn't in the expected state or generation, the member has an open request, or another runner holds the team. Store conflicts use `details.cause`: `open_request`, `live_turn`. |
 | `revision_conflict`   | 41   | `if_revision` isn't the current revision                                                    |
 | `cursor_invalid`      | 42   | The cursor is from another host or database                                                 |
-| `timeout`             | 43   | A bounded wait ran out (`details.member` for spawn; `details.seconds`, the bound, for `keys-*`) |
+| `timeout`             | 43   | A bounded wait ran out (`details.member` for spawn; `details.seconds`, the bound, for `keys-*` and `keys-wait`) |
 | `keys_refused`        | 50   | The Lugarn Keys daemon refused the phone's object. `details.keys_code` is its reason code ([keys-*](#keys-hello-keys-reply-keys-submit-keys-events-keys-audit)). |
-| `keys_unavailable`    | 51   | Lugarn Keys can't be reached: `details.reason` `not_installed` (no runnable `lugarn-keys` on the person's `PATH`) or `daemon_down` (its daemon isn't answering). |
+| `keys_unavailable`    | 51   | Lugarn Keys can't be reached: `details.reason` `not_installed` (no runnable `lugarn-keys` on the person's `PATH`), `daemon_down` (its daemon isn't answering), or, for `keys-wait`, `too_old` (this Keys doesn't know `wait`). |
 
 Launch failure normalization preserves an existing `details.cause`; if none exists, it
 copies `details.reason` to `details.cause`, or uses `launch_failed` when neither exists.
@@ -2899,3 +3000,42 @@ Each item is a call the plan didn't make. Open questions are marked **Open**.
     codes `keys_refused` (exit 50) and `keys_unavailable` (exit 51) (`ErrorCode`). `internal`
     gains the causes `keys_output` and `keys_usage`. `hello.capabilities` gains `keys`. No
     store migration, and no change to any existing op.
+
+**Lugarn Keys waiter (after v0.1.6)**
+
+105. **`keys-wait` streams `lugarn-keys phone wait` (Janus's verb, 27 Dec 2026).** A locked
+    phone can't sign, so it can't read; the verb only tells it to go and look. The words are
+    unsigned, so the phone treats them as a hint and reads signed answers through
+    `keys-events`; comms passes on only the four words it knows and drops anything else
+    unlogged, since the line comes from outside comms. Janus fixed the exits on 27 Dec: before
+    `ready`, 69 is the daemon down, 1 with `400 waiters_full` or `400 inside_agent` a refusal,
+    1 with `404` a Keys too old to know `wait` (today's release, after its daemon's 5 s body
+    drain), 64 usage; after it, 0 is an ordinary close and 69 a lost daemon. Where that was
+    silent:
+    - Too old is `keys_unavailable` with a new reason, `too_old`, not a new code: the fix
+      (update Keys) is on the same footing as `not_installed`, and `reason` was already
+      the open field the app reads.
+    - Lines follow `watch`'s NDJSON: `{type, at}` per word, watch's `error` line, and a new
+      `end` line with a `reason`, so the app tells the daemon's normal close from a crash
+      (an `error`) and from comms ending it.
+    - Bounds: 10 s before `ready`, clear of the too-old 5 s; none after. Lines over 64
+      bytes are dropped (the longest word is 7); a burst past 32 lines or 4 KiB, or
+      sustained past 1 line or 256 bytes a second, kills the verb: an honest verb writes
+      about one short line every 10 to 30 s. A partial last line is dropped.
+    - Every newline on stdin after the request's closing brace is one bare newline to the
+      verb, including the request line's own. Janus: any line counts.
+    - A 100 s backstop without a phone line ends the wait even if a verb doesn't honour its
+      own 90 s, so a vanished SSH connection frees the daemon's place.
+    - The broker catches SIGHUP and SIGPIPE for this op. An uncaught SIGPIPE on a broken
+      stdout would kill the broker and leave the verb's group running. A killed broker
+      relies on the verb ending at its stdin's EOF; a descendant of a verb whose broker was
+      SIGKILLed isn't covered.
+    - Lines are written apart from the wait, so a stalled stdout can't stop the broker from
+      killing the verb; 64 unwritten lines count as broken.
+    - It opens no store: unlike the other `keys-*` ops it doesn't fail when the store can't
+      be opened, and many can run at once with no database connection held.
+106. **What's new on the wire.** The op `keys-wait` (`OpName`), its request (the envelope)
+    and its lines (`KeysWaitLine`: `KeysWaitWordLine`, `KeysWaitEndLine`, and watch's
+    `WatchErrorLine`), with the enums `KeysWaitWord` and `KeysWaitEnd`.
+    `keys_unavailable` gains `details.reason: too_old`. `hello.capabilities` gains
+    `keys-wait`. No new error code, no store migration, and no change to any existing op.
