@@ -84,8 +84,9 @@ func (r Runner) Wait(ctx context.Context, life io.Reader, emit func(wire.KeysWai
 	// os/exec's Cancel, and its exit then reads as stopped.
 	runCtx, kill := context.WithCancel(ctx)
 	defer kill()
-	quit := make(chan struct{})
-	defer close(quit)
+	// Closed by kill, so once the main loop stops taking words the stdout
+	// copier can't stay parked on one: cmd.Wait waits for it without a bound.
+	quit := runCtx.Done()
 
 	cmd := exec.CommandContext(runCtx, path, "phone", string(Wait))
 	cmd.Args = []string{Binary, "phone", string(Wait)}

@@ -220,8 +220,14 @@ func TestWaitLongLine(t *testing.T) {
 
 // A verb flooding lines is killed at once, with its group, as keys_output.
 func TestWaitFloodLines(t *testing.T) {
-	v := setupFake(t, "wait").script(`child`, `out "ready\n"`, `ignore-eof`, `flood`)
+	v := setupFake(t, "wait").script(`child`, `out "ready\n"`, `ignore-eof`, `await go`, `flood`)
 	w := startWait(t, v, quick, context.Background())
+	// Ready first: a flood read in one piece with it passes the byte bound
+	// before any line is split.
+	if w.next() != ready {
+		t.Fatal("no ready")
+	}
+	v.touch("go")
 	w.wantErr(model.ErrorInternal, "cause", "keys_output")
 	if n := len(w.seen()); n < 1 || n > floodLines+1 {
 		t.Fatalf("%d words passed before the flood was cut off", n)
@@ -339,6 +345,8 @@ func TestWaitStdinEOFBeforeReady(t *testing.T) {
 		{"refused", []string{`err "lugarn-keys phone wait: 400 waiters_full\n"`, `exit 1`}, "", model.ErrorKeysRefused, nil},
 		{"daemon down", []string{`exit 69`}, "", model.ErrorKeysUnavailable, nil},
 		{"ready", []string{`out "ready\n"`, `hold`}, wire.KeysWaitEndStdinClosed, "", []wire.KeysWaitWord{ready}},
+		// The word behind ready has nobody to take it: Wait must still return.
+		{"ready and waiting", []string{`out "ready\nwaiting\n"`, `hold`}, wire.KeysWaitEndStdinClosed, "", []wire.KeysWaitWord{ready}},
 		{"no answer", []string{`hold`}, "", model.ErrorTimeout, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
