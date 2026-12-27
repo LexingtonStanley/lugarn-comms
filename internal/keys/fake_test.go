@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -23,6 +24,8 @@ import (
 //	LUGARN_KEYS_FAKE_DIR  where it records argv.json and stdin, and reads the
 //	                      stdout, stderr and exit files a test prepared
 //	LUGARN_KEYS_FAKE_LINES, LUGARN_KEYS_FAKE_LEN  for "lines": how many lines of how many 'A's
+//
+// "wait" plays `lugarn-keys phone wait` from a script file (see fakeWait).
 const fakeEnv = "LUGARN_KEYS_FAKE"
 
 var fakeDir string
@@ -133,6 +136,8 @@ func fake(mode string) int {
 		}
 		time.Sleep(time.Hour)
 		return 0
+	case "wait":
+		return fakeWait(dir)
 	case "sleep":
 		time.Sleep(time.Hour)
 		return 0
@@ -157,4 +162,101 @@ func fake(mode string) int {
 	}
 	fmt.Fprintln(os.Stderr, "unknown fake mode")
 	return 99
+}
+
+// fakeWait runs the steps in dir/script, one a line, recording argv first.
+// Like the real verb it reads stdin throughout, appending what arrives to
+// dir/life.<pid>, and exits 0 at stdin's EOF unless the script said
+// ignore-eof. Steps:
+//
+//	out <go-quoted>       one write to stdout
+//	repeat <n> <quoted>   one write of the text n times
+//	err <go-quoted>       one write to stderr
+//	sleep <ms>
+//	await <name>          until dir/<name> exists
+//	mark <name>           create dir/<name>
+//	child                 start a child in the verb's process group that
+//	                      outlives it, its pid in dir/child.<pid> (POSIX only)
+//	flood                 write "beat\n" until stdout fails
+//	hold                  sleep for an hour
+//	signal                die by a signal
+//	exit <code>
+//	ignore-eof
+func fakeWait(dir string) int {
+	argv, _ := json.Marshal(os.Args)
+	_ = os.WriteFile(filepath.Join(dir, "argv.json"), argv, 0o600)
+	pid := strconv.Itoa(os.Getpid())
+	_ = os.WriteFile(filepath.Join(dir, "verb."+pid), nil, 0o600)
+	script, _ := os.ReadFile(filepath.Join(dir, "script"))
+	var ignoreEOF atomic.Bool
+	go func() {
+		life, _ := os.OpenFile(filepath.Join(dir, "life."+pid), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		buf := make([]byte, 4096)
+		for {
+			n, err := os.Stdin.Read(buf)
+			_, _ = life.Write(buf[:n])
+			if err != nil {
+				if !ignoreEOF.Load() {
+					os.Exit(0)
+				}
+				return
+			}
+		}
+	}()
+	for _, step := range strings.Split(string(script), "\n") {
+		word, rest, _ := strings.Cut(step, " ")
+		switch word {
+		case "out", "err":
+			text, _ := strconv.Unquote(rest)
+			w := os.Stdout
+			if word == "err" {
+				w = os.Stderr
+			}
+			_, _ = w.WriteString(text)
+		case "repeat":
+			count, quoted, _ := strings.Cut(rest, " ")
+			n, _ := strconv.Atoi(count)
+			text, _ := strconv.Unquote(quoted)
+			_, _ = os.Stdout.WriteString(strings.Repeat(text, n))
+		case "sleep":
+			ms, _ := strconv.Atoi(rest)
+			time.Sleep(time.Duration(ms) * time.Millisecond)
+		case "await":
+			for {
+				if _, err := os.Stat(filepath.Join(dir, rest)); err == nil {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+		case "mark":
+			_ = os.WriteFile(filepath.Join(dir, rest), nil, 0o600)
+		case "child":
+			if runtime.GOOS == "windows" {
+				// Nothing kills a group there; don't leave a sleeper behind.
+				continue
+			}
+			child := exec.Command(os.Args[0])
+			child.Path, _ = os.Executable()
+			child.Env = append(os.Environ(), fakeEnv+"=sleep")
+			if child.Start() == nil {
+				_ = os.WriteFile(filepath.Join(dir, "child."+strconv.Itoa(child.Process.Pid)), nil, 0o600)
+			}
+		case "flood":
+			for {
+				if _, err := os.Stdout.WriteString("beat\n"); err != nil {
+					return 0
+				}
+			}
+		case "hold":
+			time.Sleep(time.Hour)
+		case "signal":
+			killSelf()
+		case "exit":
+			code, _ := strconv.Atoi(rest)
+			return code
+		case "ignore-eof":
+			ignoreEOF.Store(true)
+		}
+	}
+	return 0
 }

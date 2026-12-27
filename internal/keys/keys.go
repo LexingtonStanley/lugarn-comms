@@ -1,6 +1,6 @@
 // Package keys relays the phone's Lugarn Keys objects to `lugarn-keys phone
 // <inner>` and back (docs/protocol.md, "keys-hello, keys-reply, keys-submit,
-// keys-events, keys-audit").
+// keys-events, keys-audit"), and runs `lugarn-keys phone wait` for keys-wait.
 //
 // The transport is untrusted: the signed bytes are the authority, checked on
 // the phone and by the daemon. So the relay never decodes, verifies or logs
@@ -108,8 +108,11 @@ func (i Inner) maxItems() int {
 type Runner struct {
 	// LookPath finds the verb; nil searches PATH like harness resolution does.
 	LookPath func(name string) (string, error)
-	// Bound replaces every op's run-time bound when positive. Tests only.
+	// Bound replaces every op's run-time bound when positive, and wait's
+	// bound before ready. Tests only.
 	Bound time.Duration
+	// Idle replaces wait's IdleBound when positive. Tests only.
+	Idle time.Duration
 }
 
 // Exchange runs hello, reply or submit and returns the verb's single answer.
